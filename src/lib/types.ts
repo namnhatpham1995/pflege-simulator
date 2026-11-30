@@ -50,6 +50,7 @@ export const PULSE_SITES = [
   'karotis',
   'brachialis',
   'dorsalis_pedis',
+  'femoralis',
   'sonstige',
 ] as const;
 export type PulseSite = (typeof PULSE_SITES)[number];
@@ -59,6 +60,7 @@ export const PULSE_SITE_LABELS: Record<PulseSite, string> = {
   karotis: 'A. carotis (Hals)',
   brachialis: 'A. brachialis (Ellenbeuge)',
   dorsalis_pedis: 'A. dorsalis pedis (Fußrücken)',
+  femoralis: 'A. femoralis (Leiste)',
   sonstige: 'Anderer Messort',
 };
 
