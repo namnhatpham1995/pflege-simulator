@@ -130,9 +130,19 @@ export const VITAL_ENTRY_KINDS = [
   'glucose',
 ] as const;
 
+export const PULSE_RHYTHM_VALUES = ['rhythmisch', 'arrhythmisch'] as const;
+export const PULSE_SITE_VALUES = [
+  'radialis',
+  'karotis',
+  'brachialis',
+  'dorsalis_pedis',
+  'sonstige',
+] as const;
+
 /**
  * One row per value: absence is a missing row, never a nullable cell, and the
- * two rows of a blood-pressure save share their submission_id.
+ * two rows of a blood-pressure save share their submission_id. The pulse detail
+ * columns are only filled on a pulse row.
  */
 export const vitalEntries = sqliteTable(
   'vital_entries',
@@ -147,6 +157,10 @@ export const vitalEntries = sqliteTable(
     observedTime: text('observed_time').notNull(),
     submissionId: text('submission_id').notNull(),
     createdAt: text('created_at').notNull(),
+    pulseRhythm: text('pulse_rhythm', { enum: PULSE_RHYTHM_VALUES }),
+    pulseSite: text('pulse_site', { enum: PULSE_SITE_VALUES }),
+    /** The typed site, set only when pulseSite is 'sonstige'. */
+    pulseSiteDetail: text('pulse_site_detail'),
   },
   (t) => [
     check(

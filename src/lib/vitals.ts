@@ -1,5 +1,7 @@
 import {
   MEASUREMENT_CATEGORIES,
+  PULSE_RHYTHM_LABELS,
+  PULSE_SITE_LABELS,
   categoryForKind,
   type EntryGroup,
   type MeasurementCategory,
@@ -14,6 +16,26 @@ export const RECENT_ENTRIES_LIMIT = 50;
 export function formatVitalValue(kind: VitalField, value: number): string {
   if (VITAL_RULES[kind].kind === 'integer') return String(value);
   return String(value).replace('.', ',');
+}
+
+/** "Arrhythmisch · A. radialis (Handgelenk)"; null when nothing was documented. */
+export function pulseDetailsLabel(group: EntryGroup): string | null {
+  if (group.category !== 'puls') return null;
+
+  const parts: string[] = [];
+  if (group.pulseRhythm) parts.push(PULSE_RHYTHM_LABELS[group.pulseRhythm]);
+
+  if (group.pulseSite === 'sonstige') {
+    parts.push(
+      group.pulseSiteDetail
+        ? `${PULSE_SITE_LABELS.sonstige}: ${group.pulseSiteDetail}`
+        : PULSE_SITE_LABELS.sonstige,
+    );
+  } else if (group.pulseSite) {
+    parts.push(PULSE_SITE_LABELS[group.pulseSite]);
+  }
+
+  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 /** The two rows of one blood-pressure save become one list line. */
@@ -32,6 +54,9 @@ export function groupEntries(entries: VitalEntry[]): EntryGroup[] {
       observedTime: entry.observedTime,
       values: { [entry.kind]: entry.value },
       createdAt: entry.createdAt,
+      pulseRhythm: entry.pulseRhythm ?? null,
+      pulseSite: entry.pulseSite ?? null,
+      pulseSiteDetail: entry.pulseSiteDetail ?? null,
     });
   }
   return [...groups.values()];

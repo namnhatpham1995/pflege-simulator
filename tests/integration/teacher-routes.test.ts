@@ -154,6 +154,7 @@ describe('reset route', () => {
     await createEntries(student, 'p-1', {
       category: 'puls',
       values: { pulse: 70 },
+      pulseSite: 'radialis',
       date: '2026-11-12',
       time: '09:00',
     });

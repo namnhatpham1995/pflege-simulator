@@ -83,6 +83,15 @@ describe('GET vitals route', () => {
 });
 
 describe('POST vitals route', () => {
+  it('requires a measurement site for a pulse', async () => {
+    const response = await createEntry(
+      post({ category: 'puls', values: { pulse: 70 }, date: '2026-11-12', time: '09:15' }),
+      ctx('p-1'),
+    );
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.fields.pulseSite).toBe('Bitte einen Messort wählen.');
+  });
+
   it('rejects a foreign or missing origin', async () => {
     const foreign = await createEntry(
       post({ category: 'puls', values: { pulse: 70 }, date: '2026-11-12', time: '09:15' }, { origin: 'https://evil.example' }),
@@ -144,7 +153,13 @@ describe('DELETE vitals route', () => {
 
   it('refuses the teacher with 403', async () => {
     const created = await createEntry(
-      post({ category: 'puls', values: { pulse: 66 }, date: '2026-11-12', time: '11:00' }),
+      post({
+        category: 'puls',
+        values: { pulse: 66 },
+        date: '2026-11-12',
+        time: '11:00',
+        pulseSite: 'radialis',
+      }),
       ctx('p-1'),
     );
     const payload = await created.json();
