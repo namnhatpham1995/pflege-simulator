@@ -98,7 +98,7 @@ Ein Puls-Eintrag kann zusätzlich zwei Angaben tragen:
 | Feld | Werte | Pflicht |
 |---|---|---|
 | `pulseRhythm` | `rhythmisch`, `arrhythmisch` | nein |
-| `pulseSite` | `radialis`, `karotis`, `brachialis`, `dorsalis_pedis`, `sonstige` | ja (Kategorie `puls`) |
+| `pulseSite` | `radialis`, `karotis`, `brachialis`, `dorsalis_pedis`, `femoralis`, `sonstige` | ja (Kategorie `puls`) |
 | `pulseSiteDetail` | freier Text, höchstens 80 Zeichen | nur bei `sonstige` |
 
 ```json

@@ -136,6 +136,7 @@ export const PULSE_SITE_VALUES = [
   'karotis',
   'brachialis',
   'dorsalis_pedis',
+  'femoralis',
   'sonstige',
 ] as const;
 

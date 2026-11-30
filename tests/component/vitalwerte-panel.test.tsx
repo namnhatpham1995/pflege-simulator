@@ -56,6 +56,7 @@ describe('VitalwertePanel', () => {
       'A. carotis (Hals)',
       'A. brachialis (Ellenbeuge)',
       'A. dorsalis pedis (Fußrücken)',
+      'A. femoralis (Leiste)',
     ]) {
       expect(screen.getByRole('radio', { name: site })).toBeInTheDocument();
     }
