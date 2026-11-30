@@ -2,9 +2,13 @@ import { z } from 'zod';
 import { isValidCalendarDate, isValidTime } from '@/lib/date';
 import {
   MEASUREMENT_CATEGORIES,
+  PULSE_RHYTHMS,
+  PULSE_SITES,
   VITAL_FIELDS,
   categoryDefinition,
   type MeasurementCategory,
+  type PulseRhythm,
+  type PulseSite,
   type VitalField,
 } from '@/lib/types';
 
@@ -36,6 +40,8 @@ export const CATEGORY_KEYS = MEASUREMENT_CATEGORIES.map((category) => category.k
   ...MeasurementCategory[],
 ];
 
+export const PULSE_SITE_DETAIL_MAX = 80;
+
 function numericField(field: VitalField) {
   const rule = VITAL_RULES[field];
   return z.preprocess(
@@ -61,6 +67,19 @@ function numericField(field: VitalField) {
   );
 }
 
+/** A blank manual site is no site at all, not a one-character site. */
+const optionalText = z.preprocess(
+  (value) => {
+    if (typeof value !== 'string') return value;
+    const trimmed = value.trim();
+    return trimmed === '' ? null : trimmed;
+  },
+  z
+    .string()
+    .max(PULSE_SITE_DETAIL_MAX, `Der Messort darf höchstens ${PULSE_SITE_DETAIL_MAX} Zeichen lang sein.`)
+    .nullish(),
+);
+
 /**
  * Unknown keys are rejected, which is how a `shift` in a measurement payload (or
  * any other accidental field) is refused instead of silently ignored.
@@ -85,10 +104,58 @@ export const entryCreateSchema = z.strictObject({
     .string()
     .refine(isValidCalendarDate, 'Bitte ein gültiges Datum im Format JJJJ-MM-TT angeben.'),
   time: z.string().refine(isValidTime, 'Bitte eine gültige Uhrzeit im Format HH:MM angeben.'),
+  pulseRhythm: z
+    .enum(PULSE_RHYTHMS, {
+      errorMap: () => ({ message: 'Bitte „rhythmisch“ oder „arrhythmisch“ wählen.' }),
+    })
+    .nullish(),
+  pulseSite: z
+    .enum(PULSE_SITES, {
+      errorMap: () => ({ message: 'Bitte einen gültigen Messort wählen.' }),
+    })
+    .nullish(),
+  pulseSiteDetail: optionalText,
 });
 
 export type EntryCreateInput = z.infer<typeof entryCreateSchema>;
 export type VitalsValuesPatch = z.infer<typeof vitalsValuesSchema>;
+
+export interface PulseDetails {
+  rhythm?: PulseRhythm | null;
+  site?: PulseSite | null;
+  siteDetail?: string | null;
+}
+
+export type PulseDetailField = 'pulseRhythm' | 'pulseSite' | 'pulseSiteDetail';
+
+/**
+ * A pulse needs its measurement site; the rhythm stays optional. Both belong to
+ * the Puls category only, and a typed site is required once `sonstige` is chosen.
+ */
+export function pulseDetailErrors(
+  category: MeasurementCategory,
+  details: PulseDetails,
+): Partial<Record<PulseDetailField, string>> {
+  const errors: Partial<Record<PulseDetailField, string>> = {};
+
+  if (category !== 'puls') {
+    if (details.rhythm || details.site || details.siteDetail) {
+      errors.pulseSite = 'Pulsangaben gehören nur zur Kategorie Puls.';
+    }
+    return errors;
+  }
+
+  if (!details.site) {
+    errors.pulseSite = 'Bitte einen Messort wählen.';
+    return errors;
+  }
+
+  if (details.site === 'sonstige' && !details.siteDetail) {
+    errors.pulseSiteDetail = 'Bitte den Messort eingeben.';
+  }
+
+  return errors;
+}
 
 /**
  * Category rules: exactly the category's fields, every one filled, nothing else.

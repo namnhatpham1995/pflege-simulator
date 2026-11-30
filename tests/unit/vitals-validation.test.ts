@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categoryValueErrors, entryCreateSchema } from '@/lib/validation/vitals';
+import { categoryValueErrors, entryCreateSchema, pulseDetailErrors } from '@/lib/validation/vitals';
 
 function parse(category: string, values: Record<string, string | number>, time = '09:15') {
   return entryCreateSchema.safeParse({ category, values, date: '2026-11-12', time });
@@ -90,6 +90,101 @@ describe('entryCreateSchema', () => {
 
   it('rejects an out-of-range pulse', () => {
     expect(parse('puls', { pulse: '900' }).success).toBe(false);
+  });
+});
+
+describe('pulse details', () => {
+  it('accepts a pulse with rhythm and measurement site', () => {
+    const result = entryCreateSchema.safeParse({
+      category: 'puls',
+      values: { pulse: '88' },
+      date: '2026-11-12',
+      time: '09:15',
+      pulseRhythm: 'arrhythmisch',
+      pulseSite: 'karotis',
+    });
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(
+        pulseDetailErrors('puls', {
+          rhythm: result.data.pulseRhythm,
+          site: result.data.pulseSite,
+          siteDetail: result.data.pulseSiteDetail,
+        }),
+      ).toEqual({});
+    }
+  });
+
+  it('requires a measurement site for every pulse', () => {
+    expect(pulseDetailErrors('puls', { rhythm: 'rhythmisch' })).toEqual({
+      pulseSite: 'Bitte einen Messort wählen.',
+    });
+  });
+
+  it('requires the typed site once sonstige is chosen', () => {
+    const result = entryCreateSchema.safeParse({
+      category: 'puls',
+      values: { pulse: '88' },
+      date: '2026-11-12',
+      time: '09:15',
+      pulseSite: 'sonstige',
+      pulseSiteDetail: '   ',
+    });
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.pulseSiteDetail).toBeNull();
+      expect(
+        pulseDetailErrors('puls', {
+          rhythm: result.data.pulseRhythm,
+          site: result.data.pulseSite,
+          siteDetail: result.data.pulseSiteDetail,
+        }),
+      ).toEqual({ pulseSiteDetail: 'Bitte den Messort eingeben.' });
+    }
+  });
+
+  it('keeps a typed site for sonstige', () => {
+    const result = entryCreateSchema.safeParse({
+      category: 'puls',
+      values: { pulse: '88' },
+      date: '2026-11-12',
+      time: '09:15',
+      pulseSite: 'sonstige',
+      pulseSiteDetail: '  A. femoralis  ',
+    });
+
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.pulseSiteDetail).toBe('A. femoralis');
+  });
+
+  it('rejects an unknown rhythm or site', () => {
+    expect(
+      entryCreateSchema.safeParse({
+        category: 'puls',
+        values: { pulse: '72' },
+        date: '2026-11-12',
+        time: '09:15',
+        pulseRhythm: 'unregelmäßig',
+      }).success,
+    ).toBe(false);
+    expect(
+      entryCreateSchema.safeParse({
+        category: 'puls',
+        values: { pulse: '72' },
+        date: '2026-11-12',
+        time: '09:15',
+        pulseSite: 'aorta',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('refuses pulse details in another category', () => {
+    expect(
+      pulseDetailErrors('temperatur', { rhythm: 'rhythmisch', site: 'radialis' }),
+    ).toEqual({ pulseSite: 'Pulsangaben gehören nur zur Kategorie Puls.' });
+    expect(pulseDetailErrors('temperatur', {})).toEqual({});
   });
 });
 

@@ -35,6 +35,33 @@ export const VITAL_FIELD_UNITS: Record<VitalField, string> = {
   glucose: 'mg/dL',
 };
 
+/** The two qualities documented with a pulse value. */
+export const PULSE_RHYTHMS = ['rhythmisch', 'arrhythmisch'] as const;
+export type PulseRhythm = (typeof PULSE_RHYTHMS)[number];
+
+export const PULSE_RHYTHM_LABELS: Record<PulseRhythm, string> = {
+  rhythmisch: 'Rhythmisch',
+  arrhythmisch: 'Arrhythmisch',
+};
+
+/** The offered measurement sites; `sonstige` stores a typed site instead. */
+export const PULSE_SITES = [
+  'radialis',
+  'karotis',
+  'brachialis',
+  'dorsalis_pedis',
+  'sonstige',
+] as const;
+export type PulseSite = (typeof PULSE_SITES)[number];
+
+export const PULSE_SITE_LABELS: Record<PulseSite, string> = {
+  radialis: 'A. radialis (Handgelenk)',
+  karotis: 'A. carotis (Hals)',
+  brachialis: 'A. brachialis (Ellenbeuge)',
+  dorsalis_pedis: 'A. dorsalis pedis (Fußrücken)',
+  sonstige: 'Anderer Messort',
+};
+
 /** The four kinds drawn on the dashboard chart. */
 export const CHARTED_KINDS: readonly VitalField[] = [
   'systolic',
@@ -117,6 +144,12 @@ export interface VitalEntry {
   observedTime: string;
   submissionId: string;
   createdAt: string;
+  /** Only set on a pulse entry that was documented with a rhythm. */
+  pulseRhythm?: PulseRhythm | null;
+  /** Only set on a pulse entry that was documented with a site. */
+  pulseSite?: PulseSite | null;
+  /** The typed site when `pulseSite` is `sonstige`. */
+  pulseSiteDetail?: string | null;
 }
 
 /** The rows of one save, shown in the Vitalwerte tab as one line. */
@@ -127,6 +160,9 @@ export interface EntryGroup {
   observedTime: string;
   values: Partial<Record<VitalField, number>>;
   createdAt: string;
+  pulseRhythm?: PulseRhythm | null;
+  pulseSite?: PulseSite | null;
+  pulseSiteDetail?: string | null;
 }
 
 export type RecentEntries = Record<MeasurementCategory, EntryGroup[]>;

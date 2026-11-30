@@ -41,6 +41,96 @@ beforeEach(() => {
 });
 
 describe('VitalwertePanel', () => {
+  it('offers pulse rhythm and measurement site only in the Puls form', async () => {
+    const user = userEvent.setup();
+    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} canWrite />);
+
+    expect(screen.queryByRole('radio', { name: 'Rhythmisch' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Puls' }));
+
+    expect(screen.getByRole('radio', { name: 'Rhythmisch' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Arrhythmisch' })).toBeInTheDocument();
+    for (const site of [
+      'A. radialis (Handgelenk)',
+      'A. carotis (Hals)',
+      'A. brachialis (Ellenbeuge)',
+      'A. dorsalis pedis (Fußrücken)',
+    ]) {
+      expect(screen.getByRole('radio', { name: site })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('checkbox', { name: /manuelle Eingabe/ })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Messort (manuell)')).not.toBeInTheDocument();
+  });
+
+  it('sends the chosen rhythm and site with the pulse save', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue({ ok: true, json: async () => ({ entries: [], groups: [] }) });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} canWrite />);
+
+    await user.click(screen.getByRole('tab', { name: 'Puls' }));
+    await user.type(document.querySelector('#entry-pulse') as HTMLInputElement, '88');
+    await user.click(screen.getByRole('radio', { name: 'Arrhythmisch' }));
+    await user.click(screen.getByRole('radio', { name: 'A. carotis (Hals)' }));
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const init = fetchMock.mock.calls[0]![1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      category: 'puls',
+      values: { pulse: '88' },
+      pulseRhythm: 'arrhythmisch',
+      pulseSite: 'karotis',
+    });
+    expect(screen.getByRole('radio', { name: 'Arrhythmisch' })).not.toBeChecked();
+  });
+
+  it('stores a typed measurement site when the manual option is ticked', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue({ ok: true, json: async () => ({ entries: [], groups: [] }) });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} canWrite />);
+
+    await user.click(screen.getByRole('tab', { name: 'Puls' }));
+    await user.type(document.querySelector('#entry-pulse') as HTMLInputElement, '88');
+    await user.click(screen.getByRole('radio', { name: 'Arrhythmisch' }));
+    await user.click(screen.getByRole('checkbox', { name: /manuelle Eingabe/ }));
+    await user.type(screen.getByLabelText('Messort (manuell)'), 'A. femoralis');
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const init = fetchMock.mock.calls[0]![1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      category: 'puls',
+      pulseRhythm: 'arrhythmisch',
+      pulseSite: 'sonstige',
+      pulseSiteDetail: 'A. femoralis',
+    });
+    expect(screen.getByRole('checkbox', { name: /manuelle Eingabe/ })).not.toBeChecked();
+    expect(screen.queryByLabelText('Messort (manuell)')).not.toBeInTheDocument();
+  });
+
+  it('shows the documented rhythm and site on a saved pulse entry', async () => {
+    const user = userEvent.setup();
+    const documented: EntryGroup = {
+      ...pulseGroup,
+      pulseRhythm: 'arrhythmisch',
+      pulseSite: 'sonstige',
+      pulseSiteDetail: 'A. femoralis',
+    };
+    render(<VitalwertePanel patientId="p-1" recent={recentWith('puls', [documented])} canWrite />);
+
+    await user.click(screen.getByRole('tab', { name: 'Puls' }));
+    expect(
+      screen.getByText('Puls: 82 Schläge/min · Arrhythmisch · Anderer Messort: A. femoralis'),
+    ).toBeInTheDocument();
+  });
+
   it('shows seven category tabs with Blutdruck selected and two inputs', () => {
     render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} canWrite />);
 
@@ -129,6 +219,7 @@ describe('VitalwertePanel', () => {
     await user.click(screen.getByRole('tab', { name: 'Puls' }));
     const input = document.querySelector('#entry-pulse') as HTMLInputElement;
     await user.type(input, '82');
+    await user.click(screen.getByRole('radio', { name: 'A. radialis (Handgelenk)' }));
     await user.click(screen.getByRole('button', { name: 'Speichern' }));
 
     expect(await screen.findByText('Gespeichert.')).toBeInTheDocument();

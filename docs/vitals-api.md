@@ -91,6 +91,37 @@ Regeln:
 - `date` und `time` werden unverändert als Wandzeit gespeichert; eine durch die Zeitumstellung
   übersprungene Uhrzeit wie `02:30` am 27.03.2027 bleibt gültig.
 
+## Puls: Rhythmus und Messort
+
+Ein Puls-Eintrag kann zusätzlich zwei Angaben tragen:
+
+| Feld | Werte | Pflicht |
+|---|---|---|
+| `pulseRhythm` | `rhythmisch`, `arrhythmisch` | nein |
+| `pulseSite` | `radialis`, `karotis`, `brachialis`, `dorsalis_pedis`, `sonstige` | ja (Kategorie `puls`) |
+| `pulseSiteDetail` | freier Text, höchstens 80 Zeichen | nur bei `sonstige` |
+
+```json
+{
+  "category": "puls",
+  "values": { "pulse": "88" },
+  "date": "2026-11-12",
+  "time": "09:15",
+  "pulseRhythm": "arrhythmisch",
+  "pulseSite": "sonstige",
+  "pulseSiteDetail": "A. femoralis"
+}
+```
+
+- Die Angaben gehören nur zur Kategorie `puls`; in jeder anderen Kategorie sind sie `400 VALIDATION`.
+- `pulseSite: "sonstige"` ohne `pulseSiteDetail` ist ein Feldfehler auf `pulseSiteDetail`; ein
+  `pulseSiteDetail` ohne `sonstige` wird nicht gespeichert.
+- `pulseSite` ist Pflicht: ein Puls ohne Messort ist `400 VALIDATION` mit einem Feldfehler auf
+  `pulseSite`. `pulseRhythm` bleibt optional.
+- Antwort und Eintragsliste führen die Angaben als `pulseRhythm`, `pulseSite` und
+  `pulseSiteDetail` mit; die Zeile lautet dann etwa
+  `Puls: 88 Schläge/min · Arrhythmisch · Anderer Messort: A. femoralis`.
+
 ## Löschen
 
 ```http

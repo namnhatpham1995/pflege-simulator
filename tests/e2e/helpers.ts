@@ -32,6 +32,9 @@ export async function saveEntry(
   for (const [field, value] of Object.entries(values)) {
     await page.locator(`#entry-${field}`).fill(value);
   }
+  if (category === 'Puls') {
+    await page.getByRole('radio', { name: 'A. radialis (Handgelenk)' }).check();
+  }
   if (time) await page.locator('#entry-time').fill(time);
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page.getByText('Gespeichert.')).toBeVisible({ timeout: 20_000 });

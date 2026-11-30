@@ -10,13 +10,19 @@ import { cn } from '@/lib/cn';
 import { formatDeDateTime, nowInBerlin, todayInBerlin } from '@/lib/date';
 import {
   MEASUREMENT_CATEGORIES,
+  PULSE_RHYTHMS,
+  PULSE_RHYTHM_LABELS,
+  PULSE_SITES,
+  PULSE_SITE_LABELS,
   categoryDefinition,
   type EntryGroup,
   type MeasurementCategory,
+  type PulseRhythm,
+  type PulseSite,
   type RecentEntries,
   type VitalField,
 } from '@/lib/types';
-import { formatVitalValue, RECENT_ENTRIES_LIMIT } from '@/lib/vitals';
+import { formatVitalValue, pulseDetailsLabel, RECENT_ENTRIES_LIMIT } from '@/lib/vitals';
 import { VITAL_RULES } from '@/lib/validation/vitals';
 
 export interface VitalwertePanelProps {
@@ -26,7 +32,7 @@ export interface VitalwertePanelProps {
 }
 
 function groupLabel(group: EntryGroup): string {
-  return Object.entries(group.values)
+  const values = Object.entries(group.values)
     .map(([field, value]) =>
       value === undefined
         ? ''
@@ -34,6 +40,8 @@ function groupLabel(group: EntryGroup): string {
     )
     .filter(Boolean)
     .join(' · ');
+  const details = pulseDetailsLabel(group);
+  return details ? `${values} · ${details}` : values;
 }
 
 export function VitalwertePanel({ patientId, recent, canWrite }: VitalwertePanelProps) {
@@ -41,6 +49,9 @@ export function VitalwertePanel({ patientId, recent, canWrite }: VitalwertePanel
   const initialNow = nowInBerlin();
   const [active, setActive] = useState<MeasurementCategory>('blutdruck');
   const [values, setValues] = useState<Record<string, string>>({});
+  const [pulseRhythm, setPulseRhythm] = useState<PulseRhythm | ''>('');
+  const [pulseSite, setPulseSite] = useState<PulseSite | ''>('');
+  const [pulseSiteDetail, setPulseSiteDetail] = useState('');
   const [date, setDate] = useState(initialNow.date);
   const [time, setTime] = useState(initialNow.time);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -54,9 +65,16 @@ export function VitalwertePanel({ patientId, recent, canWrite }: VitalwertePanel
   const definition = categoryDefinition(active);
   const groups = recentEntries[active];
 
+  function resetPulseDetails() {
+    setPulseRhythm('');
+    setPulseSite('');
+    setPulseSiteDetail('');
+  }
+
   function selectCategory(category: MeasurementCategory) {
     setActive(category);
     setValues({});
+    resetPulseDetails();
     setErrors({});
     setMessage(null);
     setSaved(null);
@@ -73,12 +91,25 @@ export function VitalwertePanel({ patientId, recent, canWrite }: VitalwertePanel
     const payloadValues = Object.fromEntries(
       definition.fields.map((field) => [field, values[field] ?? '']),
     );
+    const payload: Record<string, unknown> = {
+      category: active,
+      values: payloadValues,
+      date,
+      time,
+    };
+    if (active === 'puls') {
+      if (pulseRhythm) payload.pulseRhythm = pulseRhythm;
+      if (pulseSite) payload.pulseSite = pulseSite;
+      if (pulseSite === 'sonstige' && pulseSiteDetail.trim()) {
+        payload.pulseSiteDetail = pulseSiteDetail.trim();
+      }
+    }
 
     try {
       const response = await fetch(`/api/patients/${patientId}/vitals`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ category: active, values: payloadValues, date, time }),
+        body: JSON.stringify(payload),
       });
 
       if (!response.ok) {
@@ -96,6 +127,7 @@ export function VitalwertePanel({ patientId, recent, canWrite }: VitalwertePanel
         [active]: [...created.groups, ...current[active]].slice(0, RECENT_ENTRIES_LIMIT),
       }));
       setValues({});
+      resetPulseDetails();
       const now = nowInBerlin();
       setDate(now.date);
       setTime(now.time);
@@ -184,6 +216,99 @@ export function VitalwertePanel({ patientId, recent, canWrite }: VitalwertePanel
               </Field>
             ))}
           </div>
+
+          {active === 'puls' ? (
+            <div className="grid gap-4 border-t border-line pt-3 sm:grid-cols-2">
+              <fieldset className="flex flex-col gap-2">
+                <legend className="text-sm font-medium text-ink">Pulsrhythmus</legend>
+                <div className="flex flex-wrap gap-4">
+                  {PULSE_RHYTHMS.map((rhythm) => (
+                    <label
+                      key={rhythm}
+                      className="inline-flex items-center gap-2 text-sm text-ink"
+                    >
+                      <input
+                        type="radio"
+                        name="pulse-rhythm"
+                        value={rhythm}
+                        checked={pulseRhythm === rhythm}
+                        onChange={() => setPulseRhythm(rhythm)}
+                        className="h-4 w-4 accent-accent"
+                      />
+                      {PULSE_RHYTHM_LABELS[rhythm]}
+                    </label>
+                  ))}
+                </div>
+                {errors.pulseRhythm ? (
+                  <p role="alert" className="text-xs font-medium text-danger">
+                    {errors.pulseRhythm}
+                  </p>
+                ) : null}
+              </fieldset>
+
+              <fieldset className="flex flex-col gap-2">
+                <legend className="text-sm font-medium text-ink">
+                  Messort
+                  <span className="ml-1 text-danger" aria-hidden="true">
+                    *
+                  </span>
+                </legend>
+                <div className="grid gap-1.5">
+                  {PULSE_SITES.filter((site) => site !== 'sonstige').map((site) => (
+                    <label
+                      key={site}
+                      className="inline-flex items-center gap-2 text-sm text-ink"
+                    >
+                      <input
+                        type="radio"
+                        name="pulse-site"
+                        value={site}
+                        checked={pulseSite === site}
+                        onChange={() => {
+                          setPulseSite(site);
+                          setPulseSiteDetail('');
+                        }}
+                        className="h-4 w-4 accent-accent"
+                      />
+                      {PULSE_SITE_LABELS[site]}
+                    </label>
+                  ))}
+                  <label className="inline-flex items-center gap-2 text-sm text-ink">
+                    <input
+                      type="checkbox"
+                      checked={pulseSite === 'sonstige'}
+                      onChange={(event) => {
+                        setPulseSite(event.target.checked ? 'sonstige' : '');
+                        if (!event.target.checked) setPulseSiteDetail('');
+                      }}
+                      className="h-4 w-4 accent-accent"
+                    />
+                    Anderer Messort (manuelle Eingabe)
+                  </label>
+                </div>
+                {pulseSite === 'sonstige' ? (
+                  <Field
+                    label="Messort (manuell)"
+                    htmlFor="entry-pulse-site-detail"
+                    error={errors.pulseSiteDetail}
+                  >
+                    <input
+                      id="entry-pulse-site-detail"
+                      value={pulseSiteDetail}
+                      autoComplete="off"
+                      onChange={(event) => setPulseSiteDetail(event.target.value)}
+                      className="h-9 rounded-md border border-line bg-surface px-2 text-sm text-ink"
+                    />
+                  </Field>
+                ) : null}
+                {errors.pulseSite ? (
+                  <p role="alert" className="text-xs font-medium text-danger">
+                    {errors.pulseSite}
+                  </p>
+                ) : null}
+              </fieldset>
+            </div>
+          ) : null}
 
           <div className="flex flex-wrap items-end gap-4">
             <DatePartsPicker value={date} onChange={setDate} label="Tag" />

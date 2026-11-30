@@ -13,7 +13,7 @@ import {
   type VitalField,
 } from '@/lib/types';
 import { groupEntries, recentByCategory } from '@/lib/vitals';
-import { categoryValueErrors, entryCreateSchema } from '@/lib/validation/vitals';
+import { categoryValueErrors, entryCreateSchema, pulseDetailErrors } from '@/lib/validation/vitals';
 import { assertStudentWrite } from '@/server/services/access';
 import { serialiseWrites } from '@/server/write-queue';
 
@@ -29,6 +29,9 @@ function toEntry(row: VitalEntryRow): VitalEntry {
     observedTime: row.observedTime,
     submissionId: row.submissionId,
     createdAt: row.createdAt,
+    pulseRhythm: row.pulseRhythm,
+    pulseSite: row.pulseSite,
+    pulseSiteDetail: row.pulseSiteDetail,
   };
 }
 
@@ -98,7 +101,8 @@ export interface CreatedEntries {
 
 /**
  * One save is one submission: a single value or the two rows of a blood
- * pressure pair, written with its audit row in one transaction.
+ * pressure pair, written with its audit row in one transaction. Pulse details
+ * belong to a pulse row only and are stored with it.
  */
 export async function createEntries(
   actor: Actor,
@@ -110,13 +114,29 @@ export async function createEntries(
   const parsed = entryCreateSchema.safeParse(input);
   if (!parsed.success) throw validationErrorFromZod(parsed.error);
 
-  const { category, values, date, time } = parsed.data;
-  const errors = categoryValueErrors(category, values);
+  const { category, values, date, time, pulseRhythm, pulseSite, pulseSiteDetail } = parsed.data;
+  const errors = {
+    ...categoryValueErrors(category, values),
+    ...pulseDetailErrors(category, {
+      rhythm: pulseRhythm,
+      site: pulseSite,
+      siteDetail: pulseSiteDetail,
+    }),
+  };
   if (Object.keys(errors).length > 0) throw HttpError.validation(errors);
 
   const definition = categoryDefinition(category);
   const submissionId = randomUUID();
   const now = new Date().toISOString();
+
+  const pulseDetails =
+    category === 'puls'
+      ? {
+          pulseRhythm: pulseRhythm ?? null,
+          pulseSite: pulseSite ?? null,
+          pulseSiteDetail: pulseSite === 'sonstige' ? (pulseSiteDetail ?? null) : null,
+        }
+      : { pulseRhythm: null, pulseSite: null, pulseSiteDetail: null };
 
   const entries = await serialiseWrites(() =>
     db.transaction(async (tx) => {
@@ -132,6 +152,7 @@ export async function createEntries(
             observedTime: time,
             submissionId,
             createdAt: now,
+            ...pulseDetails,
           })),
         )
         .returning();
@@ -151,6 +172,9 @@ export async function createEntries(
             to: row.value,
             date: row.observedDate,
             time: row.observedTime,
+            ...(row.pulseRhythm ? { rhythm: row.pulseRhythm } : {}),
+            ...(row.pulseSite ? { site: row.pulseSite } : {}),
+            ...(row.pulseSiteDetail ? { siteDetail: row.pulseSiteDetail } : {}),
           })),
         ),
         occurredAt: now,

@@ -40,8 +40,12 @@ function input(
   values: Record<string, string | number>,
   date = '2026-11-12',
   time = '09:15',
+  extra: Record<string, unknown> = {},
 ) {
-  return { category, values, date, time };
+  const payload: Record<string, unknown> = { category, values, date, time, ...extra };
+  // A pulse needs a measurement site; tests not about the site get the default one.
+  if (category === 'puls' && !('pulseSite' in extra)) payload.pulseSite = 'radialis';
+  return payload;
 }
 
 beforeAll(async () => {
@@ -65,6 +69,80 @@ afterAll(async () => {
 });
 
 describe('createEntries', () => {
+  it('stores the pulse rhythm and measurement site with the value', async () => {
+    const created = await createEntries(student, 'p-1', {
+      category: 'puls',
+      values: { pulse: 88 },
+      date: '2026-11-12',
+      time: '09:15',
+      pulseRhythm: 'arrhythmisch',
+      pulseSite: 'sonstige',
+      pulseSiteDetail: 'A. femoralis',
+    });
+
+    expect(created.entries[0]).toMatchObject({
+      kind: 'pulse',
+      value: 88,
+      pulseRhythm: 'arrhythmisch',
+      pulseSite: 'sonstige',
+      pulseSiteDetail: 'A. femoralis',
+    });
+    expect(created.groups[0]).toMatchObject({
+      pulseRhythm: 'arrhythmisch',
+      pulseSite: 'sonstige',
+      pulseSiteDetail: 'A. femoralis',
+    });
+
+    const recent = await listRecentEntries('p-1');
+    expect(recent.puls[0]).toMatchObject({
+      values: { pulse: 88 },
+      pulseRhythm: 'arrhythmisch',
+      pulseSite: 'sonstige',
+      pulseSiteDetail: 'A. femoralis',
+    });
+    expect(await auditCount()).toBe(1);
+  });
+
+  it('stores a pulse with a listed site and no rhythm', async () => {
+    const created = await createEntries(student, 'p-1', {
+      category: 'puls',
+      values: { pulse: 74 },
+      date: '2026-11-12',
+      time: '09:20',
+      pulseSite: 'radialis',
+    });
+
+    expect(created.entries[0]).toMatchObject({
+      pulseRhythm: null,
+      pulseSite: 'radialis',
+      pulseSiteDetail: null,
+    });
+  });
+
+  it('refuses pulse details on another category and a typed site without sonstige', async () => {
+    await expectStatus(
+      createEntries(student, 'p-1', {
+        category: 'temperatur',
+        values: { temperature: 36.8 },
+        date: '2026-11-12',
+        time: '09:15',
+        pulseRhythm: 'rhythmisch',
+      }),
+      400,
+    );
+    await expectStatus(
+      createEntries(student, 'p-1', {
+        category: 'puls',
+        values: { pulse: 80 },
+        date: '2026-11-12',
+        time: '09:15',
+        pulseSite: 'sonstige',
+      }),
+      400,
+    );
+    expect(await db.select().from(vitalEntries)).toHaveLength(0);
+  });
+
   it('stores a single value and writes one audit row', async () => {
     const created = await createEntries(student, 'p-1', input('puls', { pulse: 82 }));
     expect(created.entries).toHaveLength(1);
