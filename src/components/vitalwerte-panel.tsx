@@ -9,7 +9,6 @@ import { Field } from '@/components/ui/field';
 import { cn } from '@/lib/cn';
 import { formatDeDateTime, nowInBerlin, todayInBerlin } from '@/lib/date';
 import {
-  MEASUREMENT_CATEGORIES,
   PULSE_RHYTHMS,
   PULSE_RHYTHM_LABELS,
   PULSE_SITES,
@@ -31,22 +30,29 @@ export interface VitalwertePanelProps {
 }
 
 function groupLabel(group: EntryGroup): string {
-  const values = Object.entries(group.values)
-    .map(([field, value]) =>
-      value === undefined
-        ? ''
-        : `${VITAL_RULES[field as VitalField].label}: ${formatVitalValue(field as VitalField, value)} ${VITAL_RULES[field as VitalField].unit}`,
+  // The category order keeps the line identical to the Dashboard tooltip.
+  const values = (categoryDefinition(group.category).fields as readonly VitalField[])
+    .filter((field) => group.values[field] !== undefined)
+    .map(
+      (field) =>
+        `${VITAL_RULES[field].label}: ${formatVitalValue(field, group.values[field]!)} ${VITAL_RULES[field].unit}`,
     )
-    .filter(Boolean)
     .join(' · ');
   const details = pulseDetailsLabel(group);
   return details ? `${values} · ${details}` : values;
 }
 
+/** The category tabs shown before a category is chosen, in three visible groups. */
+const CATEGORY_GROUPS: readonly (readonly MeasurementCategory[])[] = [
+  ['blutdruck', 'puls', 'temperatur'],
+  ['gewicht', 'groesse'],
+  ['schmerzen', 'blutzucker'],
+];
+
 export function VitalwertePanel({ patientId, recent }: VitalwertePanelProps) {
   const router = useRouter();
   const initialNow = nowInBerlin();
-  const [active, setActive] = useState<MeasurementCategory>('blutdruck');
+  const [active, setActive] = useState<MeasurementCategory | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [pulseRhythm, setPulseRhythm] = useState<PulseRhythm | ''>('');
   const [pulseSite, setPulseSite] = useState<PulseSite | ''>('');
@@ -61,9 +67,6 @@ export function VitalwertePanel({ patientId, recent }: VitalwertePanelProps) {
   const [recentEntries, setRecentEntries] = useState<RecentEntries>(recent);
   const [deleteTarget, setDeleteTarget] = useState<EntryGroup | null>(null);
   const [deleting, setDeleting] = useState(false);
-
-  const definition = categoryDefinition(active);
-  const groups = recentEntries[active];
 
   function resetPulseDetails() {
     setPulseRhythm('');
@@ -82,7 +85,8 @@ export function VitalwertePanel({ patientId, recent }: VitalwertePanelProps) {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || !active) return;
+    const definition = categoryDefinition(active);
     setPending(true);
     setErrors({});
     setMessage(null);
@@ -143,7 +147,7 @@ export function VitalwertePanel({ patientId, recent }: VitalwertePanelProps) {
   }
 
   async function confirmDelete() {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !active) return;
     setDeleting(true);
     try {
       const response = await fetch(
@@ -168,27 +172,51 @@ export function VitalwertePanel({ patientId, recent }: VitalwertePanelProps) {
     }
   }
 
+  const categoryTabs = (
+    <div role="tablist" aria-label="Messkategorien" className="flex flex-wrap items-center gap-2">
+      {CATEGORY_GROUPS.map((row) => (
+        <div
+          key={row.join('-')}
+          role="group"
+          aria-label={row.map((key) => categoryDefinition(key).label).join(', ')}
+          className="flex flex-wrap items-center gap-1 rounded-lg border border-line bg-surface p-1 shadow-panel"
+        >
+          {row.map((key) => {
+            const category = categoryDefinition(key);
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active === key}
+                onClick={() => selectCategory(key)}
+                className={cn(
+                  'rounded-md px-3 py-1.5 text-sm font-medium',
+                  active === key
+                    ? 'bg-accent-soft text-accent'
+                    : 'text-ink-muted hover:bg-surface-muted hover:text-ink',
+                )}
+              >
+                {category.label}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+
+  // Nothing is selected at first: only the category tabs, no input boxes.
+  if (active === null) {
+    return <div className="space-y-5">{categoryTabs}</div>;
+  }
+
+  const definition = categoryDefinition(active);
+  const groups = recentEntries[active];
+
   return (
     <div className="space-y-5">
-      <div role="tablist" aria-label="Messkategorien" className="flex flex-wrap gap-1 border-b border-line">
-        {MEASUREMENT_CATEGORIES.map((category) => (
-          <button
-            key={category.key}
-            type="button"
-            role="tab"
-            aria-selected={active === category.key}
-            onClick={() => selectCategory(category.key)}
-            className={cn(
-              '-mb-px border-b-2 px-3 py-2 text-sm font-medium',
-              active === category.key
-                ? 'border-accent text-accent'
-                : 'border-transparent text-ink-muted hover:text-ink',
-            )}
-          >
-            {category.label}
-          </button>
-        ))}
-      </div>
+      {categoryTabs}
 
       <form
         onSubmit={save}
@@ -322,22 +350,23 @@ export function VitalwertePanel({ patientId, recent }: VitalwertePanelProps) {
               className="h-9 rounded-md border border-line bg-surface px-2 text-sm text-ink tabular-nums"
             />
           </Field>
-          <Field
-            label="Handzeichen (Name)"
-            htmlFor="entry-handzeichen"
-            error={errors.handzeichen}
-            hint="Wer den Wert dokumentiert hat."
-          >
-            <input
-              id="entry-handzeichen"
-              value={handzeichen}
-              maxLength={HANDZEICHEN_MAX}
-              autoComplete="off"
-              onChange={(event) => setHandzeichen(event.target.value)}
-              className="h-9 rounded-md border border-line bg-surface px-2 text-sm text-ink"
-            />
-          </Field>
         </div>
+
+        <Field
+          label="Handzeichen (Name)"
+          htmlFor="entry-handzeichen"
+          error={errors.handzeichen}
+          hint="Wer den Wert dokumentiert hat."
+        >
+          <input
+            id="entry-handzeichen"
+            value={handzeichen}
+            maxLength={HANDZEICHEN_MAX}
+            autoComplete="off"
+            onChange={(event) => setHandzeichen(event.target.value)}
+            className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink"
+          />
+        </Field>
 
         {message ? (
           <p role="alert" className="rounded-md border border-danger bg-danger-soft px-3 py-2 text-sm text-danger">

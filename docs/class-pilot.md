@@ -5,7 +5,8 @@ und der Zugang ist absichtlich offen.
 
 ## Vorbereitung
 
-- [ ] `npm run db:migrate` und `npm run db:seed` gegen die Zielumgebung ausgeführt.
+- [ ] Migrationen sind beim Start der Zielumgebung automatisch gelaufen (Log auf
+      `[db] Migration failed` prüfen); `npm run db:seed` einmalig ausgeführt.
 - [ ] Lehrkraft-Login mit `TEACHER_PASSWORD` getestet.
 - [ ] `Start` auf der Frontseite getestet: Patientinnenliste ohne Anmeldung erreichbar.
 - [ ] Backup vor dem Pilot gezogen (`turso db shell … .dump`), falls schon Klassendaten
@@ -16,7 +17,7 @@ und der Zugang ist absichtlich offen.
 - [ ] Alle zehn Patientinnen und Patienten erscheinen in der Liste, jeweils mit Name und
       Geburtsdatum oder „Geburtsdatum nicht angegeben“.
 - [ ] Ein Klick öffnet das Dashboard; die drei Tabs stehen in der Reihenfolge Dashboard,
-      Vitalwerte, Pflegebericht.
+      Werte, Pflegebericht.
 - [ ] Jede Kategorie lässt sich speichern: Blutdruck (zwei Werte), Puls, Temperatur, Gewicht,
       Größe, Schmerzen, Blutzucker.
 - [ ] Ein Blutdruck-Paar erscheint als **eine** Zeile in „Letzte Einträge“ und als zwei

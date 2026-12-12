@@ -2,6 +2,9 @@ import {
   MEASUREMENT_CATEGORIES,
   PULSE_RHYTHM_LABELS,
   PULSE_SITE_LABELS,
+  VITAL_FIELD_LABELS,
+  VITAL_FIELD_UNITS,
+  categoryDefinition,
   categoryForKind,
   type EntryGroup,
   type MeasurementCategory,
@@ -16,6 +19,25 @@ export const RECENT_ENTRIES_LIMIT = 50;
 export function formatVitalValue(kind: VitalField, value: number): string {
   if (VITAL_RULES[kind].kind === 'integer') return String(value);
   return String(value).replace('.', ',');
+}
+
+/**
+ * The values of one save with label, value and unit, in category order (systolic
+ * before diastolic). The Vitalwerte list and the Dashboard tooltip share it.
+ */
+export function entryValuesLabel(entries: VitalEntry[]): string {
+  const order = (entry: VitalEntry): number => {
+    const fields = categoryDefinition(categoryForKind(entry.kind)).fields as readonly VitalField[];
+    return fields.indexOf(entry.kind);
+  };
+
+  return [...entries]
+    .sort((a, b) => order(a) - order(b))
+    .map(
+      (entry) =>
+        `${VITAL_FIELD_LABELS[entry.kind]}: ${formatVitalValue(entry.kind, entry.value)} ${VITAL_FIELD_UNITS[entry.kind]}`,
+    )
+    .join(' · ');
 }
 
 /** "Arrhythmisch · A. radialis (Handgelenk)"; null when nothing was documented. */

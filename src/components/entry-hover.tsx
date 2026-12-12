@@ -2,40 +2,82 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
-/** The entry ids behind the hovered value box; a blood-pressure box carries two. */
+/** The entry ids behind the active value: a blood-pressure entry carries its pair. */
 export type HoveredIds = readonly string[];
+
+/** Where the selection started: a table value box or a point on the chart. */
+export type HoverSource = 'chart' | 'table';
 
 const NONE: HoveredIds = [];
 
+interface Selection {
+  ids: HoveredIds;
+  source: HoverSource | null;
+}
+
+const EMPTY: Selection = { ids: NONE, source: null };
+
 interface EntryHoverValue {
-  hoveredIds: HoveredIds;
-  setHoveredIds: (ids: HoveredIds) => void;
+  /** The ids to highlight: the pinned selection, or the hovered one. */
+  activeIds: HoveredIds;
+  /** Where the active selection started; null when nothing is active. */
+  activeSource: HoverSource | null;
+  isPinned: boolean;
+  setHovered: (ids: HoveredIds, source: HoverSource) => void;
   clearHovered: () => void;
-  toggleHovered: (ids: HoveredIds) => void;
+  /** A click keeps the selection until a click somewhere else. */
+  pin: (ids: HoveredIds, source: HoverSource) => void;
+  clearAll: () => void;
 }
 
 const EntryHoverContext = createContext<EntryHoverValue | null>(null);
 
 export function EntryHoverProvider({ children }: { children: ReactNode }) {
-  const [hoveredIds, setHoveredIds] = useState<HoveredIds>(NONE);
-  const clearHovered = useCallback(() => setHoveredIds(NONE), []);
+  // Hover is transient, a click pins the selection. A pinned selection wins.
+  const [hovered, setHoveredState] = useState<Selection>(EMPTY);
+  const [pinned, setPinnedState] = useState<Selection>(EMPTY);
 
-  // A tap outside any value box dismisses the label and the highlight.
+  const clearAll = useCallback(() => {
+    setPinnedState(EMPTY);
+    setHoveredState(EMPTY);
+  }, []);
+
+  // A tap outside any value box or chart point dismisses the label.
   useEffect(() => {
     function handlePointerDown(event: PointerEvent) {
-      const target = event.target as HTMLElement | null;
-      if (!target?.closest('[data-entry-box]')) setHoveredIds(NONE);
+      const target = event.target as Element | null;
+      if (target?.closest('[data-entry-box], [data-entry-point]')) return;
+      setPinnedState(EMPTY);
+      setHoveredState(EMPTY);
     }
     document.addEventListener('pointerdown', handlePointerDown);
     return () => document.removeEventListener('pointerdown', handlePointerDown);
   }, []);
 
-  const toggleHovered = useCallback((ids: HoveredIds) => {
-    setHoveredIds((current) => (current.join('|') === ids.join('|') ? NONE : ids));
-  }, []);
+  const setHovered = useCallback(
+    (ids: HoveredIds, source: HoverSource) => setHoveredState({ ids, source }),
+    [],
+  );
+  const clearHovered = useCallback(() => setHoveredState(EMPTY), []);
+  const pin = useCallback(
+    (ids: HoveredIds, source: HoverSource) => setPinnedState({ ids, source }),
+    [],
+  );
+
+  const active = pinned.ids.length > 0 ? pinned : hovered;
 
   return (
-    <EntryHoverContext.Provider value={{ hoveredIds, setHoveredIds, clearHovered, toggleHovered }}>
+    <EntryHoverContext.Provider
+      value={{
+        activeIds: active.ids,
+        activeSource: active.source,
+        isPinned: pinned.ids.length > 0,
+        setHovered,
+        clearHovered,
+        pin,
+        clearAll,
+      }}
+    >
       {children}
     </EntryHoverContext.Provider>
   );

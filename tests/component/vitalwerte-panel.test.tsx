@@ -180,7 +180,8 @@ describe('VitalwertePanel', () => {
     expect(await screen.findByText('Bitte den Pulsrhythmus wählen.')).toBeInTheDocument();
   });
 
-  it('shows seven category tabs with Blutdruck selected and two inputs', () => {
+  it('shows only the seven category tabs until a category is chosen', async () => {
+    const user = userEvent.setup();
     render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
 
     const tabs = screen.getAllByRole('tab');
@@ -193,6 +194,12 @@ describe('VitalwertePanel', () => {
       'Schmerzen',
       'Blutzucker',
     ]);
+    for (const tab of tabs) expect(tab).toHaveAttribute('aria-selected', 'false');
+    expect(screen.queryByRole('button', { name: 'Speichern' })).not.toBeInTheDocument();
+    expect(document.querySelector('#entry-systolic')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Blutdruck' }));
+
     expect(screen.getByRole('tab', { name: 'Blutdruck' })).toHaveAttribute('aria-selected', 'true');
     expect(document.querySelector('#entry-systolic')).toBeInTheDocument();
     expect(document.querySelector('#entry-diastolic')).toBeInTheDocument();
@@ -212,8 +219,10 @@ describe('VitalwertePanel', () => {
     ).toHaveLength(1);
   });
 
-  it('defaults day and time to the current Berlin moment', () => {
+  it('defaults day and time to the current Berlin moment', async () => {
+    const user = userEvent.setup();
     render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
+    await user.click(screen.getByRole('tab', { name: 'Blutdruck' }));
     const tag = screen.getByLabelText('Tag', { exact: true, selector: 'input' }) as HTMLInputElement;
     const month = screen.getByLabelText('Monat', { exact: true, selector: 'input' }) as HTMLInputElement;
     const year = screen.getByLabelText('Jahr', { exact: true, selector: 'input' }) as HTMLInputElement;
@@ -230,6 +239,7 @@ describe('VitalwertePanel', () => {
     vi.stubGlobal('fetch', fetchMock);
     const user = userEvent.setup();
     render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
+    await user.click(screen.getByRole('tab', { name: 'Blutdruck' }));
 
     await user.type(document.querySelector('#entry-systolic') as HTMLInputElement, '120');
     await user.tab();
@@ -248,6 +258,7 @@ describe('VitalwertePanel', () => {
     );
     const user = userEvent.setup();
     render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
+    await user.click(screen.getByRole('tab', { name: 'Blutdruck' }));
 
     await user.type(document.querySelector('#entry-systolic') as HTMLInputElement, '120');
     await user.click(screen.getByRole('button', { name: 'Speichern' }));

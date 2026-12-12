@@ -5,9 +5,9 @@ Ten fictional patients with timestamped vital-sign entries and shift-aware care 
 All identities and values are invented; the application refuses real patient data.
 
 Status: the timestamped-entry redesign is implemented — Dashboard (Tag/Woche), the
-Vitalwerte entry tab with seven categories, open access for students, patient details for the
-teacher, and the unchanged Pflegebericht. Deployment and the Turso migration remain release
-steps that need credentials and owner authorization.
+Werte entry tab with seven categories, open access for students, patient details for the
+teacher, and the unchanged Pflegebericht. `src/instrumentation.ts` applies pending database
+migrations when a server instance starts, in development and on Vercel.
 
 ## Stack
 
@@ -20,7 +20,7 @@ development uses a libSQL file; production uses Turso Cloud with `TURSO_DATABASE
 ```bash
 npm install
 cp .env.example .env.local      # then set SESSION_SECRET (32+ chars) and TEACHER_PASSWORD
-npm run db:migrate               # creates .local/dev.db and applies 0000 + 0001
+npm run db:migrate               # optional: the dev server also applies migrations on start
 npm run db:seed                  # ten fictional patients, no groups, no access codes
 npm run dev
 ```
@@ -37,10 +37,14 @@ and the patient list is open.
 | `npm run verify` | Typecheck, lint and unit/integration tests |
 | `npm test` | Vitest (unit, integration, component) |
 | `npm run test:e2e` | Playwright browser suite against `.local/e2e.db` |
-| `npm run db:migrate` | Apply the tracked migrations with the app migrator |
+| `npm run db:migrate` | Apply the tracked migrations by hand (the server also does this on start) |
 | `npm run db:seed` | Idempotent seed of the ten patients |
 | `npm run db:reset-class-data -- --confirm RESET` | Clear a term's measurements and reports |
 | `npm run worktree -- create <branch>` | Parallel checkout with its own port and database |
+
+Migrations run automatically: each server instance applies pending files from `drizzle/`
+when it starts. A deployment therefore never serves an old schema. Run `npm run db:migrate`
+by hand only to migrate a database without starting the app.
 
 Package manager is npm on this machine; `docs/parallel-work.md` records the frozen foundation
 files and the group ownership from the first delivery.

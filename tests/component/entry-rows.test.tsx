@@ -103,6 +103,47 @@ describe('EntryRows', () => {
     expect(document.querySelector('circle[data-entry-id="sys-2"]')).not.toHaveAttribute('data-highlighted');
   });
 
+  it('lists the values with label and unit, plus the Handzeichen, in the tooltip', () => {
+    render(
+      <DashboardPanels
+        entries={[
+          makeEntry('sys-9', 'systolic', 123, '2026-11-12', '20:57', 'bp-9', 'np'),
+          makeEntry('dia-9', 'diastolic', 111, '2026-11-12', '20:57', 'bp-9', 'np'),
+        ]}
+        from="2026-11-12"
+        totalMinutes={1440}
+        label="12.11.2026"
+      />,
+    );
+
+    const box = screen.getByRole('button', { name: /123\/111/ });
+    fireEvent.pointerEnter(box, { pointerType: 'mouse' });
+
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('12.11.2026 20:57');
+    expect(tooltip).toHaveTextContent('Blutdruck systolisch: 123 mmHg');
+    expect(tooltip).toHaveTextContent('Blutdruck diastolisch: 111 mmHg');
+    expect(tooltip).toHaveTextContent('Handzeichen: np');
+  });
+
+  it('highlights the table box and shows its tooltip when a chart marker is hovered', () => {
+    renderPanels();
+    const marker = document.querySelector('circle[data-entry-id="pulse-1"]')!;
+
+    fireEvent.pointerOver(marker, { pointerType: 'mouse' });
+
+    const box = screen.getByRole('button', { name: /Puls 82 Schläge\/min/ });
+    expect(box).toHaveAttribute('data-highlighted', 'true');
+    expect(marker).toHaveAttribute('data-highlighted', 'true');
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('12.11.2026 09:15');
+    expect(tooltip).toHaveTextContent('Puls: 82 Schläge/min');
+
+    fireEvent.pointerOut(marker, { pointerType: 'mouse' });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(box).not.toHaveAttribute('data-highlighted');
+  });
+
   it('is read-only: no inputs, save or delete controls', () => {
     renderPanels();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();

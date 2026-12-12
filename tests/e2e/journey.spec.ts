@@ -15,10 +15,10 @@ test('Start opens the patient list and the Dashboard is the landing section', as
   expect(patientId).not.toBe('');
 });
 
-test('the section tabs lead to Vitalwerte and Pflegebericht and back', async ({ page }) => {
+test('the section tabs lead to Werte and Pflegebericht and back', async ({ page }) => {
   const patientId = await openPatient(page, 1);
 
-  await page.getByRole('link', { name: 'Vitalwerte' }).click();
+  await page.getByRole('link', { name: 'Werte' }).click();
   await expect(page).toHaveURL(/\/vitalwerte$/, { timeout: 15_000 });
   await expect(page.getByRole('tab', { name: 'Blutdruck' })).toBeVisible();
 

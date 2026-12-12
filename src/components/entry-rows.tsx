@@ -1,6 +1,7 @@
 'use client';
 
 import { useEntryHover } from '@/components/entry-hover';
+import { EntryTooltip } from '@/components/entry-tooltip';
 import { cn } from '@/lib/cn';
 import { formatDeDateTime } from '@/lib/date';
 import {
@@ -10,7 +11,7 @@ import {
   type CategoryDefinition,
   type VitalEntry,
 } from '@/lib/types';
-import { formatVitalValue } from '@/lib/vitals';
+import { entryValuesLabel, formatVitalValue } from '@/lib/vitals';
 
 /** One value box: a single entry, or the systolic/diastolic pair of one save. */
 interface EntryBox {
@@ -18,6 +19,9 @@ interface EntryBox {
   entryIds: string[];
   text: string;
   when: string;
+  /** The values with label and unit, worded like the "Letzte Einträge" list. */
+  details: string;
+  handzeichen: string | null;
 }
 
 function rowLabel(category: CategoryDefinition): string {
@@ -49,12 +53,14 @@ function boxesFor(category: CategoryDefinition, entries: VitalEntry[]): EntryBox
       entryIds: group.map((entry) => entry.id),
       text,
       when: formatDeDateTime(first.observedDate, first.observedTime),
+      details: entryValuesLabel(group),
+      handzeichen: group.find((entry) => entry.handzeichen)?.handzeichen ?? null,
     };
   });
 }
 
 export function EntryRows({ entries }: { entries: VitalEntry[] }) {
-  const { hoveredIds, setHoveredIds, clearHovered, toggleHovered } = useEntryHover();
+  const { activeIds, activeSource, setHovered, clearHovered, pin } = useEntryHover();
 
   return (
     <div className="divide-y divide-line rounded-lg border border-line bg-surface shadow-panel">
@@ -81,7 +87,9 @@ export function EntryRows({ entries }: { entries: VitalEntry[] }) {
                 <span className="text-xs text-ink-muted">Keine Einträge</span>
               ) : null}
               {boxes.map((box) => {
-                const active = box.entryIds.some((id) => hoveredIds.includes(id));
+                const active = box.entryIds.some((id) => activeIds.includes(id));
+                // A chart hover highlights the box but keeps its label at the point.
+                const showTooltip = active && activeSource === 'table';
                 const tooltipId = `entry-tooltip-${box.key}`;
 
                 return (
@@ -93,17 +101,18 @@ export function EntryRows({ entries }: { entries: VitalEntry[] }) {
                       data-kind={firstField}
                       data-highlighted={active ? 'true' : undefined}
                       aria-label={`${label} ${box.text} ${unit}, ${box.when}`}
-                      aria-describedby={active ? tooltipId : undefined}
+                      aria-describedby={showTooltip ? tooltipId : undefined}
                       onPointerEnter={(event) => {
-                        if (event.pointerType !== 'touch') setHoveredIds(box.entryIds);
+                        if (event.pointerType !== 'touch') setHovered(box.entryIds, 'table');
                       }}
                       onPointerLeave={(event) => {
                         if (event.pointerType !== 'touch') clearHovered();
                       }}
-                      onFocus={() => setHoveredIds(box.entryIds)}
+                      onFocus={() => setHovered(box.entryIds, 'table')}
                       onBlur={clearHovered}
+                      onClick={() => pin(box.entryIds, 'table')}
                       onPointerDown={(event) => {
-                        if (event.pointerType === 'touch') toggleHovered(box.entryIds);
+                        if (event.pointerType === 'touch') pin(box.entryIds, 'table');
                       }}
                       className={cn(
                         'inline-flex h-8 min-w-[3rem] items-center justify-center rounded-md border px-2 text-sm tabular-nums',
@@ -114,14 +123,12 @@ export function EntryRows({ entries }: { entries: VitalEntry[] }) {
                     >
                       {box.text}
                     </button>
-                    {active ? (
-                      <span
-                        role="tooltip"
+                    {showTooltip ? (
+                      <EntryTooltip
                         id={tooltipId}
-                        className="absolute bottom-full left-0 z-10 mb-1 whitespace-nowrap rounded border border-line bg-surface px-2 py-1 text-xs text-ink shadow-panel"
-                      >
-                        {box.when}
-                      </span>
+                        data={box}
+                        className="pointer-events-none absolute bottom-full left-0 z-10 mb-1 w-max max-w-xs"
+                      />
                     ) : null}
                   </span>
                 );

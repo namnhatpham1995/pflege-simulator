@@ -33,6 +33,7 @@ test('the workspace is labelled, keyboard reachable and free of missing-value si
   await page.goto(vitalwerteUrl(patientId));
   await expect(page.getByRole('tablist', { name: 'Messkategorien' })).toBeVisible();
   await expect(page.getByRole('tab')).toHaveCount(7);
+  await page.getByRole('tab', { name: 'Blutdruck' }).click();
   await expect(page.getByRole('group', { name: 'Tag' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Tag', exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Monat', exact: true })).toBeVisible();

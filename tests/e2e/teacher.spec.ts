@@ -27,8 +27,9 @@ test('teacher edits patient details and documents vitalwerte', async ({ page }) 
   await page.getByRole('link', { name: /Herr Berger E2E/ }).click();
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
 
-  await page.getByRole('link', { name: 'Vitalwerte' }).click();
+  await page.getByRole('link', { name: 'Werte' }).click();
   await expect(page.getByRole('tab', { name: 'Blutdruck' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Blutdruck' }).click();
   await expect(page.getByRole('button', { name: 'Speichern' })).toBeVisible();
   await expect(page.getByText(/nur lesenden Zugriff/)).toHaveCount(0);
 

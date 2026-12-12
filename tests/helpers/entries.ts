@@ -7,6 +7,7 @@ export function makeEntry(
   date = '2026-11-12',
   time = '09:15',
   submissionId = id,
+  handzeichen?: string,
 ): VitalEntry {
   return {
     id,
@@ -17,5 +18,6 @@ export function makeEntry(
     observedTime: time,
     submissionId,
     createdAt: `${date}T${time}:00.000Z`,
+    ...(handzeichen ? { handzeichen } : {}),
   };
 }
