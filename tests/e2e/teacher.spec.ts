@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createTeacherSession } from './teacher-session';
 
-test('teacher edits patient details and stays read-only', async ({ page }) => {
+test('teacher edits patient details and documents vitalwerte', async ({ page }) => {
   await page.goto('/');
   await page.context().addCookies([
     { name: 'pflege_session', value: await createTeacherSession(), url: page.url() },
@@ -27,11 +27,10 @@ test('teacher edits patient details and stays read-only', async ({ page }) => {
   await page.getByRole('link', { name: /Herr Berger E2E/ }).click();
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
 
-  await expect(page.getByRole('button', { name: /Speichern|Löschen/ })).toHaveCount(0);
   await page.getByRole('link', { name: 'Vitalwerte' }).click();
   await expect(page.getByRole('tab', { name: 'Blutdruck' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Speichern' })).toHaveCount(0);
-  await expect(page.getByText(/nur lesenden Zugriff/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Speichern' })).toBeVisible();
+  await expect(page.getByText(/nur lesenden Zugriff/)).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Pflegebericht' }).click();
   await expect(page.getByText(/nur lesenden Zugriff auf die Pflegeberichte/)).toBeVisible();

@@ -23,12 +23,11 @@ import {
   type VitalField,
 } from '@/lib/types';
 import { formatVitalValue, pulseDetailsLabel, RECENT_ENTRIES_LIMIT } from '@/lib/vitals';
-import { VITAL_RULES } from '@/lib/validation/vitals';
+import { HANDZEICHEN_MAX, VITAL_RULES } from '@/lib/validation/vitals';
 
 export interface VitalwertePanelProps {
   patientId: string;
   recent: RecentEntries;
-  canWrite: boolean;
 }
 
 function groupLabel(group: EntryGroup): string {
@@ -44,7 +43,7 @@ function groupLabel(group: EntryGroup): string {
   return details ? `${values} · ${details}` : values;
 }
 
-export function VitalwertePanel({ patientId, recent, canWrite }: VitalwertePanelProps) {
+export function VitalwertePanel({ patientId, recent }: VitalwertePanelProps) {
   const router = useRouter();
   const initialNow = nowInBerlin();
   const [active, setActive] = useState<MeasurementCategory>('blutdruck');
@@ -54,6 +53,7 @@ export function VitalwertePanel({ patientId, recent, canWrite }: VitalwertePanel
   const [pulseSiteDetail, setPulseSiteDetail] = useState('');
   const [date, setDate] = useState(initialNow.date);
   const [time, setTime] = useState(initialNow.time);
+  const [handzeichen, setHandzeichen] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -104,6 +104,7 @@ export function VitalwertePanel({ patientId, recent, canWrite }: VitalwertePanel
         payload.pulseSiteDetail = pulseSiteDetail.trim();
       }
     }
+    payload.handzeichen = handzeichen.trim();
 
     try {
       const response = await fetch(`/api/patients/${patientId}/vitals`, {
@@ -128,6 +129,7 @@ export function VitalwertePanel({ patientId, recent, canWrite }: VitalwertePanel
       }));
       setValues({});
       resetPulseDetails();
+      setHandzeichen('');
       const now = nowInBerlin();
       setDate(now.date);
       setTime(now.time);
@@ -188,159 +190,168 @@ export function VitalwertePanel({ patientId, recent, canWrite }: VitalwertePanel
         ))}
       </div>
 
-      {canWrite ? (
-        <form
-          onSubmit={save}
-          className="space-y-4 rounded-lg border border-line bg-surface p-4 shadow-panel"
-          data-testid={`entry-form-${active}`}
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            {definition.fields.map((field) => (
-              <Field
-                key={field}
-                label={`${VITAL_RULES[field].label} (${VITAL_RULES[field].unit})`}
-                htmlFor={`entry-${field}`}
-                error={errors[field]}
-                required
-              >
-                <input
-                  id={`entry-${field}`}
-                  value={values[field] ?? ''}
-                  inputMode={VITAL_RULES[field].kind === 'integer' ? 'numeric' : 'decimal'}
-                  autoComplete="off"
-                  onChange={(event) =>
-                    setValues((current) => ({ ...current, [field]: event.target.value }))
-                  }
-                  className="h-10 rounded-md border border-line bg-surface px-3 text-sm text-ink tabular-nums"
-                />
-              </Field>
-            ))}
-          </div>
+      <form
+        onSubmit={save}
+        className="space-y-4 rounded-lg border border-line bg-surface p-4 shadow-panel"
+        data-testid={`entry-form-${active}`}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          {definition.fields.map((field) => (
+            <Field
+              key={field}
+              label={`${VITAL_RULES[field].label} (${VITAL_RULES[field].unit})`}
+              htmlFor={`entry-${field}`}
+              error={errors[field]}
+              required
+            >
+              <input
+                id={`entry-${field}`}
+                value={values[field] ?? ''}
+                inputMode={VITAL_RULES[field].kind === 'integer' ? 'numeric' : 'decimal'}
+                autoComplete="off"
+                onChange={(event) =>
+                  setValues((current) => ({ ...current, [field]: event.target.value }))
+                }
+                className="h-10 rounded-md border border-line bg-surface px-3 text-sm text-ink tabular-nums"
+              />
+            </Field>
+          ))}
+        </div>
 
-          {active === 'puls' ? (
-            <div className="grid gap-4 border-t border-line pt-3 sm:grid-cols-2">
-              <fieldset className="flex flex-col gap-2">
-                <legend className="text-sm font-medium text-ink">Pulsrhythmus</legend>
-                <div className="flex flex-wrap gap-4">
-                  {PULSE_RHYTHMS.map((rhythm) => (
-                    <label
-                      key={rhythm}
-                      className="inline-flex items-center gap-2 text-sm text-ink"
-                    >
-                      <input
-                        type="radio"
-                        name="pulse-rhythm"
-                        value={rhythm}
-                        checked={pulseRhythm === rhythm}
-                        onChange={() => setPulseRhythm(rhythm)}
-                        className="h-4 w-4 accent-accent"
-                      />
-                      {PULSE_RHYTHM_LABELS[rhythm]}
-                    </label>
-                  ))}
-                </div>
-                {errors.pulseRhythm ? (
-                  <p role="alert" className="text-xs font-medium text-danger">
-                    {errors.pulseRhythm}
-                  </p>
-                ) : null}
-              </fieldset>
-
-              <fieldset className="flex flex-col gap-2">
-                <legend className="text-sm font-medium text-ink">
-                  Messort
-                  <span className="ml-1 text-danger" aria-hidden="true">
-                    *
-                  </span>
-                </legend>
-                <div className="grid gap-1.5">
-                  {PULSE_SITES.filter((site) => site !== 'sonstige').map((site) => (
-                    <label
-                      key={site}
-                      className="inline-flex items-center gap-2 text-sm text-ink"
-                    >
-                      <input
-                        type="radio"
-                        name="pulse-site"
-                        value={site}
-                        checked={pulseSite === site}
-                        onChange={() => {
-                          setPulseSite(site);
-                          setPulseSiteDetail('');
-                        }}
-                        className="h-4 w-4 accent-accent"
-                      />
-                      {PULSE_SITE_LABELS[site]}
-                    </label>
-                  ))}
-                  <label className="inline-flex items-center gap-2 text-sm text-ink">
+        {active === 'puls' ? (
+          <div className="grid gap-4 border-t border-line pt-3 sm:grid-cols-2">
+            <fieldset className="flex flex-col gap-2">
+              <legend className="text-sm font-medium text-ink">Pulsrhythmus</legend>
+              <div className="flex flex-wrap gap-4">
+                {PULSE_RHYTHMS.map((rhythm) => (
+                  <label
+                    key={rhythm}
+                    className="inline-flex items-center gap-2 text-sm text-ink"
+                  >
                     <input
-                      type="checkbox"
-                      checked={pulseSite === 'sonstige'}
-                      onChange={(event) => {
-                        setPulseSite(event.target.checked ? 'sonstige' : '');
-                        if (!event.target.checked) setPulseSiteDetail('');
+                      type="radio"
+                      name="pulse-rhythm"
+                      value={rhythm}
+                      checked={pulseRhythm === rhythm}
+                      onChange={() => setPulseRhythm(rhythm)}
+                      className="h-4 w-4 accent-accent"
+                    />
+                    {PULSE_RHYTHM_LABELS[rhythm]}
+                  </label>
+                ))}
+              </div>
+              {errors.pulseRhythm ? (
+                <p role="alert" className="text-xs font-medium text-danger">
+                  {errors.pulseRhythm}
+                </p>
+              ) : null}
+            </fieldset>
+
+            <fieldset className="flex flex-col gap-2">
+              <legend className="text-sm font-medium text-ink">
+                Messort
+                <span className="ml-1 text-danger" aria-hidden="true">
+                  *
+                </span>
+              </legend>
+              <div className="grid gap-1.5">
+                {PULSE_SITES.filter((site) => site !== 'sonstige').map((site) => (
+                  <label
+                    key={site}
+                    className="inline-flex items-center gap-2 text-sm text-ink"
+                  >
+                    <input
+                      type="radio"
+                      name="pulse-site"
+                      value={site}
+                      checked={pulseSite === site}
+                      onChange={() => {
+                        setPulseSite(site);
+                        setPulseSiteDetail('');
                       }}
                       className="h-4 w-4 accent-accent"
                     />
-                    Anderer Messort (manuelle Eingabe)
+                    {PULSE_SITE_LABELS[site]}
                   </label>
-                </div>
-                {pulseSite === 'sonstige' ? (
-                  <Field
-                    label="Messort (manuell)"
-                    htmlFor="entry-pulse-site-detail"
-                    error={errors.pulseSiteDetail}
-                  >
-                    <input
-                      id="entry-pulse-site-detail"
-                      value={pulseSiteDetail}
-                      autoComplete="off"
-                      onChange={(event) => setPulseSiteDetail(event.target.value)}
-                      className="h-9 rounded-md border border-line bg-surface px-2 text-sm text-ink"
-                    />
-                  </Field>
-                ) : null}
-                {errors.pulseSite ? (
-                  <p role="alert" className="text-xs font-medium text-danger">
-                    {errors.pulseSite}
-                  </p>
-                ) : null}
-              </fieldset>
-            </div>
-          ) : null}
-
-          <div className="flex flex-wrap items-end gap-4">
-            <DatePartsPicker value={date} onChange={setDate} label="Tag" />
-            <Field label="Uhrzeit (HH:MM)" htmlFor="entry-time" error={errors.time} required>
-              <input
-                id="entry-time"
-                type="time"
-                value={time}
-                onChange={(event) => setTime(event.target.value)}
-                className="h-9 rounded-md border border-line bg-surface px-2 text-sm text-ink tabular-nums"
-              />
-            </Field>
+                ))}
+                <label className="inline-flex items-center gap-2 text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={pulseSite === 'sonstige'}
+                    onChange={(event) => {
+                      setPulseSite(event.target.checked ? 'sonstige' : '');
+                      if (!event.target.checked) setPulseSiteDetail('');
+                    }}
+                    className="h-4 w-4 accent-accent"
+                  />
+                  Anderer Messort (manuelle Eingabe)
+                </label>
+              </div>
+              {pulseSite === 'sonstige' ? (
+                <Field
+                  label="Messort (manuell)"
+                  htmlFor="entry-pulse-site-detail"
+                  error={errors.pulseSiteDetail}
+                >
+                  <input
+                    id="entry-pulse-site-detail"
+                    value={pulseSiteDetail}
+                    autoComplete="off"
+                    onChange={(event) => setPulseSiteDetail(event.target.value)}
+                    className="h-9 rounded-md border border-line bg-surface px-2 text-sm text-ink"
+                  />
+                </Field>
+              ) : null}
+              {errors.pulseSite ? (
+                <p role="alert" className="text-xs font-medium text-danger">
+                  {errors.pulseSite}
+                </p>
+              ) : null}
+            </fieldset>
           </div>
+        ) : null}
 
-          {message ? (
-            <p role="alert" className="rounded-md border border-danger bg-danger-soft px-3 py-2 text-sm text-danger">
-              {message}
-            </p>
-          ) : null}
-          {saved ? (
-            <p className="text-sm text-ink-muted">{saved}</p>
-          ) : null}
+        <div className="flex flex-wrap items-end gap-4">
+          <DatePartsPicker value={date} onChange={setDate} label="Tag" />
+          <Field label="Uhrzeit (HH:MM)" htmlFor="entry-time" error={errors.time} required>
+            <input
+              id="entry-time"
+              type="time"
+              value={time}
+              onChange={(event) => setTime(event.target.value)}
+              className="h-9 rounded-md border border-line bg-surface px-2 text-sm text-ink tabular-nums"
+            />
+          </Field>
+          <Field
+            label="Handzeichen (Name)"
+            htmlFor="entry-handzeichen"
+            error={errors.handzeichen}
+            hint="Wer den Wert dokumentiert hat."
+          >
+            <input
+              id="entry-handzeichen"
+              value={handzeichen}
+              maxLength={HANDZEICHEN_MAX}
+              autoComplete="off"
+              onChange={(event) => setHandzeichen(event.target.value)}
+              className="h-9 rounded-md border border-line bg-surface px-2 text-sm text-ink"
+            />
+          </Field>
+        </div>
 
-          <Button type="submit" disabled={pending}>
-            {pending ? 'Speichern…' : 'Speichern'}
-          </Button>
-        </form>
-      ) : (
-        <p className="rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink-muted">
-          Die Lehrkraft hat nur lesenden Zugriff auf die Messwerte.
-        </p>
-      )}
+        {message ? (
+          <p role="alert" className="rounded-md border border-danger bg-danger-soft px-3 py-2 text-sm text-danger">
+            {message}
+          </p>
+        ) : null}
+        {saved ? (
+          <p className="text-sm text-ink-muted">{saved}</p>
+        ) : null}
+
+        <Button type="submit" disabled={pending}>
+          {pending ? 'Speichern…' : 'Speichern'}
+        </Button>
+      </form>
 
       <section className="space-y-2" aria-label={`Letzte Einträge – ${definition.label}`}>
         <h3 className="text-sm font-semibold text-ink">Letzte Einträge</h3>
@@ -361,17 +372,20 @@ export function VitalwertePanel({ patientId, recent, canWrite }: VitalwertePanel
                     {formatDeDateTime(group.observedDate, group.observedTime)}
                   </span>
                   <span className="ml-2 text-ink-muted">{groupLabel(group)}</span>
+                  {group.handzeichen ? (
+                    <span className="ml-2 text-xs text-ink-muted">
+                      Handzeichen: {group.handzeichen}
+                    </span>
+                  ) : null}
                 </span>
-                {canWrite ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Eintrag vom ${formatDeDateTime(group.observedDate, group.observedTime)} löschen`}
-                    onClick={() => setDeleteTarget(group)}
-                  >
-                    Löschen
-                  </Button>
-                ) : null}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Eintrag vom ${formatDeDateTime(group.observedDate, group.observedTime)} löschen`}
+                  onClick={() => setDeleteTarget(group)}
+                >
+                  Löschen
+                </Button>
               </li>
             ))}
           </ol>

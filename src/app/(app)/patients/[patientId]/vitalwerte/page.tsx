@@ -15,9 +15,8 @@ export default async function VitalwertePage({
 }) {
   const { patientId } = await params;
 
-  let access;
   try {
-    access = await requirePatientAccess(patientId);
+    await requirePatientAccess(patientId);
   } catch (error) {
     if (error instanceof HttpError && error.status === 404) notFound();
     throw error;
@@ -35,11 +34,7 @@ export default async function VitalwertePage({
         </p>
       </div>
 
-      <VitalwertePanel
-        patientId={patientId}
-        recent={recent}
-        canWrite={access.actor.type === 'group'}
-      />
+      <VitalwertePanel patientId={patientId} recent={recent} />
     </section>
   );
 }

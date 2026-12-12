@@ -1,8 +1,9 @@
 # Lehrkraft-Konsole
 
 Die Lehrkraft meldet sich mit ihrem Passwort an und sieht alle zehn fiktiven Patienten. Sie
-hat **lesenden** Zugriff auf Dashboard, Messwerte und Pflegeberichte; kein Endpunkt erlaubt
-ihr das Anlegen, Ändern oder Löschen von Einträgen (`403 FORBIDDEN`).
+kann Messwerte eintragen und löschen, so wie eine Studierende oder ein Studierender.
+Pflegeberichte liest sie **nur**: `POST /api/patients/{patientId}/reports` antwortet für sie
+mit `403 FORBIDDEN`.
 
 ## Patientendaten bearbeiten
 
@@ -62,6 +63,6 @@ gelöscht (`400`), ohne Lehrkraft-Sitzung antwortet die Route `401`.
 ## Grenzen
 
 - Keine Noten, keine Auswertungen, keine Benachrichtigungen.
-- Kein Bearbeiten oder Löschen einzelner Schülereinträge.
+- Kein Ändern oder Löschen von Pflegeberichten; Messwerte darf sie anlegen und löschen.
 - Ein zweiter Lehrkraft-Account ist nicht vorgesehen; die Anmeldung erfolgt über
   `TEACHER_PASSWORD` aus der Server-Umgebung.

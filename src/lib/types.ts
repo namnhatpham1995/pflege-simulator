@@ -152,6 +152,8 @@ export interface VitalEntry {
   pulseSite?: PulseSite | null;
   /** The typed site when `pulseSite` is `sonstige`. */
   pulseSiteDetail?: string | null;
+  /** The person who documented the value (Handzeichen). */
+  handzeichen?: string | null;
 }
 
 /** The rows of one save, shown in the Vitalwerte tab as one line. */
@@ -165,6 +167,7 @@ export interface EntryGroup {
   pulseRhythm?: PulseRhythm | null;
   pulseSite?: PulseSite | null;
   pulseSiteDetail?: string | null;
+  handzeichen?: string | null;
 }
 
 export type RecentEntries = Record<MeasurementCategory, EntryGroup[]>;

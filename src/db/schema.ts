@@ -162,6 +162,8 @@ export const vitalEntries = sqliteTable(
     pulseSite: text('pulse_site', { enum: PULSE_SITE_VALUES }),
     /** The typed site, set only when pulseSite is 'sonstige'. */
     pulseSiteDetail: text('pulse_site_detail'),
+    /** The person who documented the value (Handzeichen), optional. */
+    handzeichen: text('handzeichen'),
   },
   (t) => [
     check(

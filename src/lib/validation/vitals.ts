@@ -41,6 +41,7 @@ export const CATEGORY_KEYS = MEASUREMENT_CATEGORIES.map((category) => category.k
 ];
 
 export const PULSE_SITE_DETAIL_MAX = 80;
+export const HANDZEICHEN_MAX = 80;
 
 function numericField(field: VitalField) {
   const rule = VITAL_RULES[field];
@@ -67,17 +68,26 @@ function numericField(field: VitalField) {
   );
 }
 
-/** A blank manual site is no site at all, not a one-character site. */
-const optionalText = z.preprocess(
-  (value) => {
-    if (typeof value !== 'string') return value;
-    const trimmed = value.trim();
-    return trimmed === '' ? null : trimmed;
-  },
-  z
-    .string()
-    .max(PULSE_SITE_DETAIL_MAX, `Der Messort darf höchstens ${PULSE_SITE_DETAIL_MAX} Zeichen lang sein.`)
-    .nullish(),
+/** A blank input is no text at all, not a one-character value. */
+function optionalText(max: number, message: string) {
+  return z.preprocess(
+    (value) => {
+      if (typeof value !== 'string') return value;
+      const trimmed = value.trim();
+      return trimmed === '' ? null : trimmed;
+    },
+    z.string().max(max, message).nullish(),
+  );
+}
+
+const pulseSiteDetailText = optionalText(
+  PULSE_SITE_DETAIL_MAX,
+  `Der Messort darf höchstens ${PULSE_SITE_DETAIL_MAX} Zeichen lang sein.`,
+);
+
+const handzeichenText = optionalText(
+  HANDZEICHEN_MAX,
+  `Das Handzeichen darf höchstens ${HANDZEICHEN_MAX} Zeichen lang sein.`,
 );
 
 /**
@@ -114,7 +124,9 @@ export const entryCreateSchema = z.strictObject({
       errorMap: () => ({ message: 'Bitte einen gültigen Messort wählen.' }),
     })
     .nullish(),
-  pulseSiteDetail: optionalText,
+  pulseSiteDetail: pulseSiteDetailText,
+  /** The name of the person who documented the value (Handzeichen). */
+  handzeichen: handzeichenText,
 });
 
 export type EntryCreateInput = z.infer<typeof entryCreateSchema>;
@@ -129,8 +141,8 @@ export interface PulseDetails {
 export type PulseDetailField = 'pulseRhythm' | 'pulseSite' | 'pulseSiteDetail';
 
 /**
- * A pulse needs its measurement site; the rhythm stays optional. Both belong to
- * the Puls category only, and a typed site is required once `sonstige` is chosen.
+ * A pulse needs its rhythm and its measurement site. Both belong to the Puls
+ * category only, and a typed site is required once `sonstige` is chosen.
  */
 export function pulseDetailErrors(
   category: MeasurementCategory,
@@ -145,12 +157,13 @@ export function pulseDetailErrors(
     return errors;
   }
 
-  if (!details.site) {
-    errors.pulseSite = 'Bitte einen Messort wählen.';
-    return errors;
+  if (!details.rhythm) {
+    errors.pulseRhythm = 'Bitte den Pulsrhythmus wählen.';
   }
 
-  if (details.site === 'sonstige' && !details.siteDetail) {
+  if (!details.site) {
+    errors.pulseSite = 'Bitte einen Messort wählen.';
+  } else if (details.site === 'sonstige' && !details.siteDetail) {
     errors.pulseSiteDetail = 'Bitte den Messort eingeben.';
   }
 

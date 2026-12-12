@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
@@ -54,5 +56,34 @@ describe('ui primitives', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the focus in an input while the user types', async () => {
+    const user = userEvent.setup();
+
+    function Harness() {
+      const [value, setValue] = useState('');
+      return (
+        <Dialog
+          open
+          onClose={() => {
+            /* inline arrow like real callers: new identity on every render */
+          }}
+          title="Patientendaten bearbeiten"
+        >
+          <label htmlFor="name">Name</label>
+          <input id="name" value={value} onChange={(event) => setValue(event.target.value)} />
+        </Dialog>
+      );
+    }
+
+    render(<Harness />);
+    const input = screen.getByLabelText('Name');
+    input.focus();
+
+    await user.type(input, 'Frau Vu');
+
+    expect(input).toHaveValue('Frau Vu');
+    expect(input).toHaveFocus();
   });
 });

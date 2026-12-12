@@ -57,7 +57,9 @@ Route-Handler. Es prüft nur, dass der Patient existiert (sonst 404), und liefer
 gültige Lehrkraft-Sitzung den Lehrkraft-Aktor, sonst den anonymen Studierenden
 `('group', 'patient:<patientId>')`.
 
-`assertStudentWrite(actor)` weist die Lehrkraft mit `403 FORBIDDEN` ab. `requireTeacher`
+`assertStudentWrite(actor)` weist die Lehrkraft mit `403 FORBIDDEN` ab; es gilt nur noch für
+Pflegeberichte. Messwerte (`POST` und `DELETE` unter `/api/patients/{patientId}/vitals`)
+darf auch die Lehrkraft schreiben. `requireTeacher`
 schützt die Lehrkraft-Konsole, den Patienten-PATCH und den Klassendaten-Reset und antwortet
 ohne Sitzung mit `401`. Jede schreibende Route ruft zusätzlich `assertSameOrigin(request)`
 auf: fehlt der `Origin`-Header oder zeigt er auf eine fremde Herkunft, antwortet die Route mit
