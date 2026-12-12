@@ -13,7 +13,7 @@ describe('SectionTabs', () => {
     const links = screen.getAllByRole('link');
     expect(links.map((link) => link.textContent)).toEqual([
       'Dashboard',
-      'Vitalwerte',
+      'Werte',
       'Pflegebericht',
     ]);
     expect(links[0]).toHaveAttribute('href', '/patients/p-1/dashboard');
@@ -23,7 +23,7 @@ describe('SectionTabs', () => {
 
   it('marks the current tab for assistive technology', () => {
     render(<SectionTabs patientId="p-1" />);
-    const vitals = screen.getByRole('link', { name: 'Vitalwerte' });
+    const vitals = screen.getByRole('link', { name: 'Werte' });
     expect(vitals).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
   });

@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn';
 
 const SECTIONS = [
   { key: 'dashboard', label: 'Dashboard' },
-  { key: 'vitalwerte', label: 'Vitalwerte' },
+  { key: 'vitalwerte', label: 'Werte' },
   { key: 'pflegebericht', label: 'Pflegebericht' },
 ] as const;
 

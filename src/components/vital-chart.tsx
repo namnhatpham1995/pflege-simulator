@@ -1,6 +1,7 @@
 'use client';
 
 import { useEntryHover } from '@/components/entry-hover';
+import { EntryTooltip } from '@/components/entry-tooltip';
 import {
   AXIS_DEFAULTS,
   CHART_SERIES,
@@ -9,12 +10,14 @@ import {
   type ChartAxis,
   type SeriesPoint,
 } from '@/lib/chart-segments';
-import { addDays, formatDe, minutesFromWindowStart } from '@/lib/date';
+import { addDays, formatDe, formatDeDateTime, minutesFromWindowStart } from '@/lib/date';
+import { entryValuesLabel } from '@/lib/vitals';
 import type { VitalEntry } from '@/lib/types';
 
 const WIDTH = 920;
 const HEIGHT = 360;
 const PADDING = { top: 34, right: 116, bottom: 38, left: 56 };
+const TOOLTIP_WIDTH = 264;
 
 export interface VitalChartProps {
   entries: VitalEntry[];
@@ -24,7 +27,7 @@ export interface VitalChartProps {
 }
 
 export function VitalChart({ entries, from, totalMinutes, label }: VitalChartProps) {
-  const { hoveredIds } = useEntryHover();
+  const { activeIds, activeSource, setHovered, clearHovered, pin } = useEntryHover();
 
   const plotWidth = WIDTH - PADDING.left - PADDING.right;
   const plotHeight = HEIGHT - PADDING.top - PADDING.bottom;
@@ -70,6 +73,31 @@ export function VitalChart({ entries, from, totalMinutes, label }: VitalChartPro
       : Array.from({ length: dayCount }, (_, index) => index * 1440);
 
   const lastDate = addDays(from, dayCount - 1);
+
+  // The label of a hovered point sits at the point and repeats the table text.
+  const hoveredId = activeIds[0];
+  const hoveredEntry = hoveredId ? entries.find((entry) => entry.id === hoveredId) : undefined;
+  const hoveredSiblings = hoveredEntry
+    ? entries.filter((entry) => entry.submissionId === hoveredEntry.submissionId)
+    : [];
+  const hoveredMarker = hoveredId
+    ? series
+        .flatMap((entry) =>
+          entry.markers.map((marker) => ({ marker, axis: entry.definition.axis })),
+        )
+        .find((item) => item.marker.entryId === hoveredId)
+    : undefined;
+  const pointLabel =
+    activeSource === 'chart' && hoveredEntry && hoveredMarker
+      ? {
+          ...pointPosition(hoveredMarker.marker, hoveredMarker.axis),
+          data: {
+            when: formatDeDateTime(hoveredEntry.observedDate, hoveredEntry.observedTime),
+            details: entryValuesLabel(hoveredSiblings),
+            handzeichen: hoveredSiblings.find((entry) => entry.handzeichen)?.handzeichen ?? null,
+          },
+        }
+      : null;
 
   return (
     <figure className="w-full" data-testid="vital-chart">
@@ -200,25 +228,60 @@ export function VitalChart({ entries, from, totalMinutes, label }: VitalChartPro
               ) : null}
               {entry.markers.map((marker) => {
                 const { x, y } = pointPosition(marker, entry.definition.axis);
-                const highlighted = hoveredIds.includes(marker.entryId);
+                const highlighted = activeIds.includes(marker.entryId);
                 return (
-                  <circle
+                  <g
                     key={marker.entryId}
-                    data-testid="marker"
-                    data-kind={entry.definition.kind}
-                    data-entry-id={marker.entryId}
-                    data-highlighted={highlighted ? 'true' : undefined}
-                    cx={x}
-                    cy={y}
-                    r={highlighted ? 6 : 3.5}
-                    fill={entry.definition.color}
-                    stroke={highlighted ? '#0f172a' : '#ffffff'}
-                    strokeWidth={highlighted ? 2 : 1.5}
-                  />
+                    data-entry-point={marker.entryId}
+                    className="cursor-pointer"
+                    onPointerEnter={(event) => {
+                      if (event.pointerType !== 'touch') setHovered([marker.entryId], 'chart');
+                    }}
+                    onPointerLeave={(event) => {
+                      if (event.pointerType !== 'touch') clearHovered();
+                    }}
+                    onClick={() => pin([marker.entryId], 'chart')}
+                    onPointerDown={(event) => {
+                      if (event.pointerType === 'touch') pin([marker.entryId], 'chart');
+                    }}
+                  >
+                    <circle
+                      data-testid="marker"
+                      data-kind={entry.definition.kind}
+                      data-entry-id={marker.entryId}
+                      data-highlighted={highlighted ? 'true' : undefined}
+                      cx={x}
+                      cy={y}
+                      r={highlighted ? 6 : 3.5}
+                      fill={entry.definition.color}
+                      stroke={highlighted ? '#0f172a' : '#ffffff'}
+                      strokeWidth={highlighted ? 2 : 1.5}
+                    />
+                    {/* A larger transparent target so the small point is easy to hover. */}
+                    <circle cx={x} cy={y} r={12} fill="transparent" aria-hidden="true" />
+                  </g>
                 );
               })}
             </g>
           ))}
+
+          {pointLabel ? (
+            <foreignObject
+              data-testid="chart-tooltip"
+              className="pointer-events-none overflow-visible"
+              x={Math.min(Math.max(pointLabel.x - TOOLTIP_WIDTH / 2, 0), WIDTH - TOOLTIP_WIDTH)}
+              y={Math.max(pointLabel.y - 108, 0)}
+              width={TOOLTIP_WIDTH}
+              height={92}
+            >
+              <div className="w-full">
+                <EntryTooltip
+                  data={pointLabel.data}
+                  className="pointer-events-none block whitespace-normal leading-snug"
+                />
+              </div>
+            </foreignObject>
+          ) : null}
         </svg>
       </div>
     </figure>

@@ -5,7 +5,7 @@ import { requirePatientAccess } from '@/server/services/access';
 import { listRecentEntries } from '@/server/services/vitals';
 
 export const metadata = {
-  title: 'Vitalwerte – Pflegedokumentation',
+  title: 'Werte – Pflegedokumentation',
 };
 
 export default async function VitalwertePage({
@@ -27,10 +27,10 @@ export default async function VitalwertePage({
   return (
     <section className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold text-ink">Vitalwerte</h2>
+        <h2 className="text-lg font-semibold text-ink">Werte</h2>
         <p className="text-sm text-ink-muted">
-          Eine Kategorie wählen, Wert, Tag und Uhrzeit eintragen und ausdrücklich speichern.
-          Gespeicherte Einträge lassen sich löschen, nicht bearbeiten.
+          Erst eine Kategorie wählen, dann Wert, Tag und Uhrzeit eintragen und ausdrücklich
+          speichern. Gespeicherte Einträge lassen sich löschen, nicht bearbeiten.
         </p>
       </div>
 

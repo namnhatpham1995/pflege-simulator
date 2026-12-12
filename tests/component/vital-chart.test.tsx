@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { EntryHoverProvider } from '@/components/entry-hover';
 import { VitalChart } from '@/components/vital-chart';
 import { makeEntry } from '../helpers/entries';
@@ -66,6 +66,39 @@ describe('VitalChart', () => {
     const line = screen.getByTestId('series-line-diastolic');
     expect(line.getAttribute('d')).toContain(' L ');
     expect(line).not.toHaveAttribute('stroke-dasharray');
+  });
+
+  it('shows the entry label at the hovered point', () => {
+    renderChart([
+      makeEntry('p1', 'pulse', 82, '2026-11-12', '09:15', 'p1', 'np'),
+      makeEntry('p2', 'pulse', 90, '2026-11-12', '12:00'),
+    ]);
+
+    const marker = document.querySelector('circle[data-entry-id="p1"]')!;
+    fireEvent.pointerOver(marker, { pointerType: 'mouse' });
+
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('12.11.2026 09:15');
+    expect(tooltip).toHaveTextContent('Puls: 82 Schläge/min');
+    expect(tooltip).toHaveTextContent('Handzeichen: np');
+    expect(screen.getByTestId('chart-tooltip')).toBeInTheDocument();
+
+    fireEvent.pointerOut(marker, { pointerType: 'mouse' });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('keeps the label after a click until a click somewhere else', () => {
+    renderChart([makeEntry('p1', 'pulse', 82, '2026-11-12', '09:15')]);
+    const marker = document.querySelector('circle[data-entry-id="p1"]')!;
+
+    fireEvent.pointerOver(marker, { pointerType: 'mouse' });
+    fireEvent.click(marker);
+    fireEvent.pointerOut(marker, { pointerType: 'mouse' });
+
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Puls: 82 Schläge/min');
+
+    fireEvent.pointerDown(document.body, { pointerType: 'mouse' });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('draws no markers or lines for an empty window', () => {
