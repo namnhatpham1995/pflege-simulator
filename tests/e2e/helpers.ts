@@ -33,6 +33,7 @@ export async function saveEntry(
     await page.locator(`#entry-${field}`).fill(value);
   }
   if (category === 'Puls') {
+    await page.getByRole('radio', { name: 'Rhythmisch' }).check();
     await page.getByRole('radio', { name: 'A. radialis (Handgelenk)' }).check();
   }
   if (time) await page.locator('#entry-time').fill(time);

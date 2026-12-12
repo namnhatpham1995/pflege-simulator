@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PatientHeader } from '@/components/patient-header';
 import { SectionTabs } from '@/components/section-tabs';
@@ -23,6 +24,12 @@ export default async function PatientLayout({
 
   return (
     <div className="space-y-4">
+      <Link
+        href="/patients"
+        className="inline-flex items-center text-sm text-ink-muted hover:text-ink"
+      >
+        ← Zur Patientenliste
+      </Link>
       <PatientHeader
         patient={access.patient}
         canEdit={access.actor.type === 'teacher'}

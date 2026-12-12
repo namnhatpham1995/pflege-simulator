@@ -57,6 +57,7 @@ export function groupEntries(entries: VitalEntry[]): EntryGroup[] {
       pulseRhythm: entry.pulseRhythm ?? null,
       pulseSite: entry.pulseSite ?? null,
       pulseSiteDetail: entry.pulseSiteDetail ?? null,
+      handzeichen: entry.handzeichen ?? null,
     });
   }
   return [...groups.values()];

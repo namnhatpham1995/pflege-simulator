@@ -128,16 +128,25 @@ describe('POST vitals route', () => {
     expect((await response.json()).error.fields.diastolic).toBeTruthy();
   });
 
-  it('refuses the teacher with 403', async () => {
+  it('accepts a teacher entry with 201', async () => {
     const response = await createEntry(
       post(
-        { category: 'puls', values: { pulse: 70 }, date: '2026-11-12', time: '10:00' },
+        {
+          category: 'puls',
+          values: { pulse: 70 },
+          date: '2026-11-12',
+          time: '10:00',
+          pulseRhythm: 'rhythmisch',
+          pulseSite: 'radialis',
+        },
         { cookie: `pflege_session=${teacherToken}` },
       ),
       ctx('p-1'),
     );
-    expect(response.status).toBe(403);
-    expect((await response.json()).error.code).toBe('FORBIDDEN');
+    expect(response.status).toBe(201);
+    const payload = await response.json();
+    expect(payload.entries).toHaveLength(1);
+    expect(payload.groups[0].values).toEqual({ pulse: 70 });
   });
 });
 
@@ -151,13 +160,14 @@ describe('DELETE vitals route', () => {
     expect(second.status).toBe(404);
   });
 
-  it('refuses the teacher with 403', async () => {
+  it('lets the teacher delete a submission', async () => {
     const created = await createEntry(
       post({
         category: 'puls',
         values: { pulse: 66 },
         date: '2026-11-12',
         time: '11:00',
+        pulseRhythm: 'rhythmisch',
         pulseSite: 'radialis',
       }),
       ctx('p-1'),
@@ -169,7 +179,9 @@ describe('DELETE vitals route', () => {
       remove({ cookie: `pflege_session=${teacherToken}` }),
       ctx('p-1', id),
     );
-    expect(response.status).toBe(403);
-    expect(await db.select().from(vitalEntries)).toHaveLength(1);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ deleted: 1 });
+    const remaining = await db.select().from(vitalEntries);
+    expect(remaining.some((row) => row.submissionId === id)).toBe(false);
   });
 });

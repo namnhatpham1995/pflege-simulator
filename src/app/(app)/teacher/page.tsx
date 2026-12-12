@@ -29,9 +29,9 @@ export default async function TeacherPage() {
       <div>
         <h1 className="text-xl font-semibold text-ink">Lehrkraft-Konsole</h1>
         <p className="text-sm text-ink-muted">
-          Lesender Zugriff auf alle fiktiven Patienten. Die Lehrkraft kann Messwerte und
-          Pflegeberichte weder anlegen noch ändern; Namen und Geburtsdaten lassen sich im
-          Patientenbereich bearbeiten.
+          Zugriff auf alle fiktiven Patienten. Die Lehrkraft kann Messwerte eintragen und
+          löschen, Pflegeberichte nur lesen; Namen und Geburtsdaten lassen sich im Patientenbereich
+          bearbeiten.
         </p>
       </div>
 

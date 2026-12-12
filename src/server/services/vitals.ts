@@ -14,7 +14,6 @@ import {
 } from '@/lib/types';
 import { groupEntries, recentByCategory } from '@/lib/vitals';
 import { categoryValueErrors, entryCreateSchema, pulseDetailErrors } from '@/lib/validation/vitals';
-import { assertStudentWrite } from '@/server/services/access';
 import { serialiseWrites } from '@/server/write-queue';
 
 export const MAX_RANGE_DAYS = 31;
@@ -32,6 +31,7 @@ function toEntry(row: VitalEntryRow): VitalEntry {
     pulseRhythm: row.pulseRhythm,
     pulseSite: row.pulseSite,
     pulseSiteDetail: row.pulseSiteDetail,
+    handzeichen: row.handzeichen,
   };
 }
 
@@ -109,12 +109,11 @@ export async function createEntries(
   patientId: string,
   input: unknown,
 ): Promise<CreatedEntries> {
-  assertStudentWrite(actor);
-
   const parsed = entryCreateSchema.safeParse(input);
   if (!parsed.success) throw validationErrorFromZod(parsed.error);
 
-  const { category, values, date, time, pulseRhythm, pulseSite, pulseSiteDetail } = parsed.data;
+  const { category, values, date, time, pulseRhythm, pulseSite, pulseSiteDetail, handzeichen } =
+    parsed.data;
   const errors = {
     ...categoryValueErrors(category, values),
     ...pulseDetailErrors(category, {
@@ -152,6 +151,7 @@ export async function createEntries(
             observedTime: time,
             submissionId,
             createdAt: now,
+            handzeichen: handzeichen ?? null,
             ...pulseDetails,
           })),
         )
@@ -193,8 +193,6 @@ export async function deleteEntries(
   patientId: string,
   submissionId: string,
 ): Promise<{ deleted: number }> {
-  assertStudentWrite(actor);
-
   return serialiseWrites(() =>
     db.transaction(async (tx) => {
       const rows = await tx

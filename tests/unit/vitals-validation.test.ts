@@ -91,6 +91,25 @@ describe('entryCreateSchema', () => {
   it('rejects an out-of-range pulse', () => {
     expect(parse('puls', { pulse: '900' }).success).toBe(false);
   });
+
+  it('trims the Handzeichen, treats a blank one as none and caps its length', () => {
+    const base = {
+      category: 'temperatur',
+      values: { temperature: '36,8' },
+      date: '2026-11-12',
+      time: '09:15',
+    };
+
+    const withName = entryCreateSchema.safeParse({ ...base, handzeichen: '  Anna Muster  ' });
+    expect(withName.success).toBe(true);
+    if (withName.success) expect(withName.data.handzeichen).toBe('Anna Muster');
+
+    const blank = entryCreateSchema.safeParse({ ...base, handzeichen: '   ' });
+    expect(blank.success).toBe(true);
+    if (blank.success) expect(blank.data.handzeichen).toBeNull();
+
+    expect(entryCreateSchema.safeParse({ ...base, handzeichen: 'x'.repeat(81) }).success).toBe(false);
+  });
 });
 
 describe('pulse details', () => {
@@ -116,8 +135,15 @@ describe('pulse details', () => {
     }
   });
 
-  it('requires a measurement site for every pulse', () => {
+  it('requires the rhythm and the measurement site for every pulse', () => {
     expect(pulseDetailErrors('puls', { rhythm: 'rhythmisch' })).toEqual({
+      pulseSite: 'Bitte einen Messort wählen.',
+    });
+    expect(pulseDetailErrors('puls', { site: 'radialis' })).toEqual({
+      pulseRhythm: 'Bitte den Pulsrhythmus wählen.',
+    });
+    expect(pulseDetailErrors('puls', {})).toEqual({
+      pulseRhythm: 'Bitte den Pulsrhythmus wählen.',
       pulseSite: 'Bitte einen Messort wählen.',
     });
   });
@@ -128,6 +154,7 @@ describe('pulse details', () => {
       values: { pulse: '88' },
       date: '2026-11-12',
       time: '09:15',
+      pulseRhythm: 'rhythmisch',
       pulseSite: 'sonstige',
       pulseSiteDetail: '   ',
     });

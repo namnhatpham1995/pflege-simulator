@@ -1,0 +1,1 @@
+ALTER TABLE `vital_entries` ADD `handzeichen` text;

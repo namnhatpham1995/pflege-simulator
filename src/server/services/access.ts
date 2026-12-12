@@ -72,7 +72,7 @@ export async function requireTeacher(request?: Request): Promise<Actor> {
   return actor;
 }
 
-/** Measurement entries and care reports are written by students, never the teacher. */
+/** Care reports are written by students only; the teacher reads them. Vitals allow both. */
 export function assertStudentWrite(actor: Actor): void {
   if (actor.type === 'teacher') {
     throw HttpError.forbidden('Die Lehrkraft hat nur lesenden Zugriff.');

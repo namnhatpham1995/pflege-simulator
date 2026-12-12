@@ -43,7 +43,8 @@ function input(
   extra: Record<string, unknown> = {},
 ) {
   const payload: Record<string, unknown> = { category, values, date, time, ...extra };
-  // A pulse needs a measurement site; tests not about the site get the default one.
+  // A pulse needs its rhythm and measurement site; other tests get the defaults.
+  if (category === 'puls' && !('pulseRhythm' in extra)) payload.pulseRhythm = 'rhythmisch';
   if (category === 'puls' && !('pulseSite' in extra)) payload.pulseSite = 'radialis';
   return payload;
 }
@@ -103,20 +104,34 @@ describe('createEntries', () => {
     expect(await auditCount()).toBe(1);
   });
 
-  it('stores a pulse with a listed site and no rhythm', async () => {
+  it('refuses a pulse without a rhythm', async () => {
+    await expectStatus(
+      createEntries(student, 'p-1', {
+        category: 'puls',
+        values: { pulse: 74 },
+        date: '2026-11-12',
+        time: '09:20',
+        pulseSite: 'radialis',
+      }),
+      400,
+    );
+    expect(await db.select().from(vitalEntries)).toHaveLength(0);
+  });
+
+  it('stores the Handzeichen with the entry and the list line', async () => {
     const created = await createEntries(student, 'p-1', {
-      category: 'puls',
-      values: { pulse: 74 },
+      category: 'temperatur',
+      values: { temperature: 37.2 },
       date: '2026-11-12',
-      time: '09:20',
-      pulseSite: 'radialis',
+      time: '09:25',
+      handzeichen: '  Anna Muster  ',
     });
 
-    expect(created.entries[0]).toMatchObject({
-      pulseRhythm: null,
-      pulseSite: 'radialis',
-      pulseSiteDetail: null,
-    });
+    expect(created.entries[0]).toMatchObject({ handzeichen: 'Anna Muster' });
+    expect(created.groups[0]).toMatchObject({ handzeichen: 'Anna Muster' });
+
+    const recent = await listRecentEntries('p-1');
+    expect(recent.temperatur[0]).toMatchObject({ handzeichen: 'Anna Muster' });
   });
 
   it('refuses pulse details on another category and a typed site without sonstige', async () => {
@@ -223,9 +238,10 @@ describe('createEntries', () => {
     );
   });
 
-  it('refuses the teacher with 403 and writes nothing', async () => {
-    await expectStatus(createEntries(teacher, 'p-1', input('puls', { pulse: 70 })), 403);
-    expect(await db.select().from(vitalEntries)).toHaveLength(0);
+  it('lets the teacher document a measurement', async () => {
+    const created = await createEntries(teacher, 'p-1', input('temperatur', { temperature: 37.2 }));
+    expect(created.entries).toHaveLength(1);
+    expect(await db.select().from(vitalEntries)).toHaveLength(1);
   });
 });
 
@@ -255,13 +271,11 @@ describe('deleteEntries', () => {
     await expectStatus(deleteEntries(student, 'p-1', submissionId), 404);
   });
 
-  it('refuses the teacher with 403', async () => {
+  it('lets the teacher delete a submission', async () => {
     const created = await createEntries(student, 'p-1', input('puls', { pulse: 68 }));
-    await expectStatus(
-      deleteEntries(teacher, 'p-1', created.entries[0]!.submissionId),
-      403,
-    );
-    expect(await db.select().from(vitalEntries)).toHaveLength(1);
+    const result = await deleteEntries(teacher, 'p-1', created.entries[0]!.submissionId);
+    expect(result.deleted).toBe(1);
+    expect(await db.select().from(vitalEntries)).toHaveLength(0);
   });
 });
 

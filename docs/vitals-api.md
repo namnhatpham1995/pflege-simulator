@@ -5,7 +5,7 @@ Einträge derselben Art am selben Tag – auch zur selben Minute – sind erlaub
 Version und keinen Konfliktpfad: Speichern legt an, Löschen entfernt.
 
 Alle Routen prüfen über `requirePatientAccess`, dass der Patient existiert. Lesen und
-Schreiben sind ohne Anmeldung möglich; die Lehrkraft darf nur lesen.
+Schreiben sind ohne Anmeldung möglich; auch die Lehrkraft darf Messwerte anlegen und löschen.
 
 ## Arten und Grenzen
 
@@ -93,11 +93,11 @@ Regeln:
 
 ## Puls: Rhythmus und Messort
 
-Ein Puls-Eintrag kann zusätzlich zwei Angaben tragen:
+Ein Puls-Eintrag trägt zusätzlich zwei Pflichtangaben:
 
 | Feld | Werte | Pflicht |
 |---|---|---|
-| `pulseRhythm` | `rhythmisch`, `arrhythmisch` | nein |
+| `pulseRhythm` | `rhythmisch`, `arrhythmisch` | ja (Kategorie `puls`) |
 | `pulseSite` | `radialis`, `karotis`, `brachialis`, `dorsalis_pedis`, `femoralis`, `sonstige` | ja (Kategorie `puls`) |
 | `pulseSiteDetail` | freier Text, höchstens 80 Zeichen | nur bei `sonstige` |
 
@@ -116,11 +116,29 @@ Ein Puls-Eintrag kann zusätzlich zwei Angaben tragen:
 - Die Angaben gehören nur zur Kategorie `puls`; in jeder anderen Kategorie sind sie `400 VALIDATION`.
 - `pulseSite: "sonstige"` ohne `pulseSiteDetail` ist ein Feldfehler auf `pulseSiteDetail`; ein
   `pulseSiteDetail` ohne `sonstige` wird nicht gespeichert.
-- `pulseSite` ist Pflicht: ein Puls ohne Messort ist `400 VALIDATION` mit einem Feldfehler auf
-  `pulseSite`. `pulseRhythm` bleibt optional.
+- `pulseRhythm` und `pulseSite` sind Pflicht: ein Puls ohne Rhythmus oder ohne Messort ist
+  `400 VALIDATION` mit einem Feldfehler auf `pulseRhythm` beziehungsweise `pulseSite`.
 - Antwort und Eintragsliste führen die Angaben als `pulseRhythm`, `pulseSite` und
   `pulseSiteDetail` mit; die Zeile lautet dann etwa
   `Puls: 88 Schläge/min · Arrhythmisch · Anderer Messort: A. femoralis`.
+
+## Handzeichen
+
+Jeder Eintrag kann den Namen der Person tragen, die den Wert dokumentiert hat:
+
+| Feld | Werte | Pflicht |
+|---|---|---|
+| `handzeichen` | freier Text, höchstens 80 Zeichen | nein |
+
+```json
+{ "category": "temperatur", "values": { "temperature": "37,2" },
+  "date": "2026-11-12", "time": "09:25", "handzeichen": "Anna Muster" }
+```
+
+- Führende und folgende Leerzeichen werden entfernt; `"   "` ist kein Handzeichen und wird
+  als `null` gespeichert.
+- Alle Zeilen eines Speicherns tragen dasselbe Handzeichen. Die Eintragsliste zeigt es als
+  `Handzeichen: Anna Muster` hinter dem Messwert.
 
 ## Löschen
 
@@ -130,7 +148,7 @@ Origin: http://localhost:3000
 ```
 
 Ein Blutdruck-Paar wird als Einheit gelöscht. Antwort `200 { "deleted": 2 }`; ein bereits
-gelöschter Eintrag ist `404 NOT_FOUND`. Die Lehrkraft erhält `403 FORBIDDEN`.
+gelöschter Eintrag ist `404 NOT_FOUND`. Auch die Lehrkraft darf löschen.
 
 ## Audit
 
@@ -144,6 +162,6 @@ Patient, Aktion, Art, Wert, Datum und Uhrzeit. Der anonyme Akteur erscheint als
 |---|---|---|
 | 400 | `VALIDATION` | ungültiges Datum/Zeit, ungültiger Körper, Bereichsverstoß, Paarregel |
 | 401 | — | nur Lehrkraft-Routen; die Messwert-Routen sind offen |
-| 403 | `FORBIDDEN` | Lehrkraft beim Schreiben oder Löschen |
+| 403 | `FORBIDDEN` | nur Pflegeberichte: Lehrkraft beim Schreiben |
 | 403 | `ORIGIN` | fehlender/fremder `Origin` bei `POST`/`DELETE` |
 | 404 | `NOT_FOUND` | unbekannter Patient oder bereits gelöschter Eintrag |

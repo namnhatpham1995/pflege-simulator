@@ -51,6 +51,7 @@ describe('resetClassData', () => {
     await createEntries(student, 'p-1', {
       category: 'puls',
       values: { pulse: 70 },
+      pulseRhythm: 'rhythmisch',
       pulseSite: 'radialis',
       date: '2026-11-10',
       time: '08:00',

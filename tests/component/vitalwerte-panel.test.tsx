@@ -43,7 +43,7 @@ beforeEach(() => {
 describe('VitalwertePanel', () => {
   it('offers pulse rhythm and measurement site only in the Puls form', async () => {
     const user = userEvent.setup();
-    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} canWrite />);
+    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
 
     expect(screen.queryByRole('radio', { name: 'Rhythmisch' })).not.toBeInTheDocument();
 
@@ -70,7 +70,7 @@ describe('VitalwertePanel', () => {
       .mockResolvedValue({ ok: true, json: async () => ({ entries: [], groups: [] }) });
     vi.stubGlobal('fetch', fetchMock);
     const user = userEvent.setup();
-    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} canWrite />);
+    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
 
     await user.click(screen.getByRole('tab', { name: 'Puls' }));
     await user.type(document.querySelector('#entry-pulse') as HTMLInputElement, '88');
@@ -95,7 +95,7 @@ describe('VitalwertePanel', () => {
       .mockResolvedValue({ ok: true, json: async () => ({ entries: [], groups: [] }) });
     vi.stubGlobal('fetch', fetchMock);
     const user = userEvent.setup();
-    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} canWrite />);
+    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
 
     await user.click(screen.getByRole('tab', { name: 'Puls' }));
     await user.type(document.querySelector('#entry-pulse') as HTMLInputElement, '88');
@@ -123,17 +123,65 @@ describe('VitalwertePanel', () => {
       pulseRhythm: 'arrhythmisch',
       pulseSite: 'sonstige',
       pulseSiteDetail: 'A. femoralis',
+      handzeichen: 'Anna Muster',
     };
-    render(<VitalwertePanel patientId="p-1" recent={recentWith('puls', [documented])} canWrite />);
+    render(<VitalwertePanel patientId="p-1" recent={recentWith('puls', [documented])} />);
 
     await user.click(screen.getByRole('tab', { name: 'Puls' }));
     expect(
       screen.getByText('Puls: 82 Schläge/min · Arrhythmisch · Anderer Messort: A. femoralis'),
     ).toBeInTheDocument();
+    expect(screen.getByText('Handzeichen: Anna Muster')).toBeInTheDocument();
+  });
+
+  it('sends the typed Handzeichen with the save and clears it afterwards', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue({ ok: true, json: async () => ({ entries: [], groups: [] }) });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
+
+    await user.click(screen.getByRole('tab', { name: 'Gewicht' }));
+    await user.type(document.querySelector('#entry-weight') as HTMLInputElement, '74,5');
+    const handzeichen = screen.getByLabelText(/Handzeichen/);
+    await user.type(handzeichen, '  Anna Muster  ');
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const init = fetchMock.mock.calls[0]![1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      category: 'gewicht',
+      handzeichen: 'Anna Muster',
+    });
+    expect(handzeichen).toHaveValue('');
+  });
+
+  it('shows the server error for a missing pulse rhythm', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        json: async () => ({
+          error: {
+            message: 'Die Eingaben sind ungültig.',
+            fields: { pulseRhythm: 'Bitte den Pulsrhythmus wählen.' },
+          },
+        }),
+      }),
+    );
+    const user = userEvent.setup();
+    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
+
+    await user.click(screen.getByRole('tab', { name: 'Puls' }));
+    await user.type(document.querySelector('#entry-pulse') as HTMLInputElement, '88');
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+
+    expect(await screen.findByText('Bitte den Pulsrhythmus wählen.')).toBeInTheDocument();
   });
 
   it('shows seven category tabs with Blutdruck selected and two inputs', () => {
-    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} canWrite />);
+    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
 
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map((tab) => tab.textContent)).toEqual([
@@ -153,17 +201,19 @@ describe('VitalwertePanel', () => {
 
   it('shows exactly one value input for a single-value category', async () => {
     const user = userEvent.setup();
-    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} canWrite />);
+    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
     await user.click(screen.getByRole('tab', { name: 'Gewicht' }));
 
     expect(document.querySelector('#entry-weight')).toBeInTheDocument();
     expect(
-      document.querySelectorAll('form input[id^="entry-"]:not(#entry-time)'),
+      document.querySelectorAll(
+        'form input[id^="entry-"]:not(#entry-time):not(#entry-handzeichen)',
+      ),
     ).toHaveLength(1);
   });
 
   it('defaults day and time to the current Berlin moment', () => {
-    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} canWrite />);
+    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
     const tag = screen.getByLabelText('Tag', { exact: true, selector: 'input' }) as HTMLInputElement;
     const month = screen.getByLabelText('Monat', { exact: true, selector: 'input' }) as HTMLInputElement;
     const year = screen.getByLabelText('Jahr', { exact: true, selector: 'input' }) as HTMLInputElement;
@@ -179,7 +229,7 @@ describe('VitalwertePanel', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const user = userEvent.setup();
-    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} canWrite />);
+    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
 
     await user.type(document.querySelector('#entry-systolic') as HTMLInputElement, '120');
     await user.tab();
@@ -197,7 +247,7 @@ describe('VitalwertePanel', () => {
       }),
     );
     const user = userEvent.setup();
-    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} canWrite />);
+    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
 
     await user.type(document.querySelector('#entry-systolic') as HTMLInputElement, '120');
     await user.click(screen.getByRole('button', { name: 'Speichern' }));
@@ -215,7 +265,7 @@ describe('VitalwertePanel', () => {
       }),
     );
     const user = userEvent.setup();
-    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} canWrite />);
+    render(<VitalwertePanel patientId="p-1" recent={emptyRecentEntries()} />);
 
     await user.click(screen.getByRole('tab', { name: 'Puls' }));
     const input = document.querySelector('#entry-pulse') as HTMLInputElement;
@@ -235,7 +285,7 @@ describe('VitalwertePanel', () => {
 
     const user = userEvent.setup();
     render(
-      <VitalwertePanel patientId="p-1" recent={recentWith('puls', [pulseGroup])} canWrite />,
+      <VitalwertePanel patientId="p-1" recent={recentWith('puls', [pulseGroup])} />,
     );
     await user.click(screen.getByRole('tab', { name: 'Puls' }));
 
@@ -260,23 +310,10 @@ describe('VitalwertePanel', () => {
   it('offers no edit control for a saved entry', async () => {
     const user = userEvent.setup();
     render(
-      <VitalwertePanel patientId="p-1" recent={recentWith('blutdruck', [bloodPressureGroup])} canWrite />,
+      <VitalwertePanel patientId="p-1" recent={recentWith('blutdruck', [bloodPressureGroup])} />,
     );
     await user.click(screen.getByRole('tab', { name: 'Blutdruck' }));
     expect(screen.queryByRole('button', { name: /Bearbeiten/ })).not.toBeInTheDocument();
-  });
-
-  it('gives the teacher the list without a form or delete buttons', async () => {
-    const user = userEvent.setup();
-    render(
-      <VitalwertePanel patientId="p-1" recent={recentWith('puls', [pulseGroup])} canWrite={false} />,
-    );
-    await user.click(screen.getByRole('tab', { name: 'Puls' }));
-
-    expect(screen.queryByRole('button', { name: 'Speichern' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /löschen/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/nur lesenden Zugriff/)).toBeInTheDocument();
-    expect(screen.getByText(/Puls: 82 Schläge\/min/)).toBeInTheDocument();
   });
 
   it('does not fire a request when the dialog is dismissed by its close button', async () => {
@@ -284,7 +321,7 @@ describe('VitalwertePanel', () => {
     vi.stubGlobal('fetch', fetchMock);
     const user = userEvent.setup();
     render(
-      <VitalwertePanel patientId="p-1" recent={recentWith('puls', [pulseGroup])} canWrite />,
+      <VitalwertePanel patientId="p-1" recent={recentWith('puls', [pulseGroup])} />,
     );
     await user.click(screen.getByRole('tab', { name: 'Puls' }));
     fireEvent.click(screen.getByRole('button', { name: /Eintrag vom 12\.11\.2026 09:15 löschen/ }));

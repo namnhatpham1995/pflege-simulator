@@ -18,7 +18,7 @@ export default async function PatientsPage() {
         <h1 className="text-xl font-semibold text-ink">Fiktive Patienten</h1>
         <p className="text-sm text-ink-muted">
           Wählen Sie einen Patienten. Dashboard, Vitalwerte und Pflegebericht sind für alle
-          Besucherinnen und Besucher offen; die Lehrkraft liest nur.
+          Besucherinnen und Besucher offen; die Lehrkraft liest Pflegeberichte nur.
         </p>
       </div>
 
