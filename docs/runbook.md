@@ -30,8 +30,9 @@ npm run db:migrate
 npm run db:seed
 ```
 
-- `db:migrate` führt `scripts/migrate.ts` aus und damit denselben `runMigrations`-Pfad wie die
-  Anwendung. Grund: `drizzle-kit migrate` beendet sich gegen Turso mit Exit-Code 1 ohne
+- Die Anwendung selbst ruft beim Serverstart denselben `runMigrations`-Pfad auf; der Aufruf
+  ist idempotent und wird pro Prozess nur einmal ausgeführt. `db:migrate` führt
+  `scripts/migrate.ts` aus und damit denselben Code von Hand. Grund: `drizzle-kit migrate` beendet sich gegen Turso mit Exit-Code 1 ohne
   Meldung; der Fehler ließ sich ohne Turso-Zugangsdaten hier nicht reproduzieren. Gegen eine
   frische lokale libSQL-Datei läuft `npm run db:migrate` erfolgreich durch (verifiziert).
 - Migration `0000` legt das Grundschema an; Migration `0001` ergänzt **additiv**
@@ -53,8 +54,11 @@ Umgebungsvariablen im Projekt (Production und Preview getrennt prüfen):
 | `TEACHER_PASSWORD` | ja | Lehrkraft-Passwort im Klartext |
 | `TEACHER_DISPLAY_NAME` | nein | Anzeigename, Standard „Lehrkraft“ |
 
-Ablauf: Branch nach `main` mergen → Vercel baut → `npm run db:migrate` **vor** dem ersten
-Login gegen die Produktionsdatenbank ausführen → bei Bedarf `npm run db:seed` einmalig.
+Ablauf: Branch nach `main` mergen → Vercel baut und startet die Anwendung. Jede
+Server-Instanz führt beim Start `runMigrations` aus (`src/instrumentation.ts`) und wendet
+ausstehende Dateien aus `drizzle/` an. Ein Deployment kann daher nicht mehr mit einem alten
+Schema laufen. `npm run db:migrate` bleibt für einen Lauf ohne App-Start und für die
+Diagnose; `npm run db:seed` läuft weiterhin einmalig von Hand.
 Studierende brauchen keine Codes; die Lehrkraft meldet sich mit ihrem Passwort an.
 
 ## 4. Backup

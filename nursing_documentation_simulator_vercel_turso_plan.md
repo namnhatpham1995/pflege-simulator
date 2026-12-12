@@ -399,7 +399,7 @@ An API response should include authoritative `version`, saved data, and a succes
 4. Provision and connect one Turso resource/database to the project. The native marketplace workflow can be managed through Vercel; a separate provider-site signup is not generally required, although the installation/terms/plan selection must be accepted by the account owner.
 5. Verify that the integration supplies `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as project environment variables. Do not print token values.
 6. Pull env vars locally for development only if needed: `vercel link` and `vercel env pull .env.development.local`.
-7. Run the tracked database migrations **against Turso** from a controlled local/admin job. Do not run schema creation as part of each web request.
+7. Apply the tracked database migrations **against Turso**. The app applies pending files when a server instance starts (`src/instrumentation.ts`); the migrator is idempotent, so each instance only records files that are not yet in `__drizzle_migrations`. `npm run db:migrate` remains available for a controlled local/admin run.
 8. Seed 10 fictional patients and group assignments **once**; avoid re-creating records on deployment.
 9. Deploy/redeploy the Vercel app. Verify server-side DB reads/writes in production.
 10. Test all 10 group codes, teacher access, refresh persistence, concurrent edits, chart interaction and mobile UI.
