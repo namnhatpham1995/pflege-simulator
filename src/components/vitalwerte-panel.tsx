@@ -249,7 +249,12 @@ export function VitalwertePanel({ patientId, recent }: VitalwertePanelProps) {
         {active === 'puls' ? (
           <div className="grid gap-4 border-t border-line pt-3 sm:grid-cols-2">
             <fieldset className="flex flex-col gap-2">
-              <legend className="text-sm font-medium text-ink">Pulsrhythmus</legend>
+              <legend className="text-sm font-medium text-ink">
+                Pulsrhythmus
+                <span className="ml-1 text-danger" aria-hidden="true">
+                  *
+                </span>
+              </legend>
               <div className="flex flex-wrap gap-4">
                 {PULSE_RHYTHMS.map((rhythm) => (
                   <label
