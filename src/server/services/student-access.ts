@@ -49,6 +49,17 @@ export async function listStudentPasswordStates(): Promise<Record<string, boolea
   );
 }
 
+/** True when the patient has a usable student password. */
+export async function hasStudentPassword(patientId: string): Promise<boolean> {
+  const rows = await db
+    .select({ isActive: studentGroups.isActive, accessCodeHash: studentGroups.accessCodeHash })
+    .from(studentGroups)
+    .where(eq(studentGroups.patientId, patientId))
+    .limit(1);
+  const row = rows[0];
+  return Boolean(row && row.isActive === 1 && row.accessCodeHash.startsWith('scrypt$'));
+}
+
 /** Teacher-only: create the student password of one patient, or replace it. */
 export async function setStudentPassword(
   actor: Actor,

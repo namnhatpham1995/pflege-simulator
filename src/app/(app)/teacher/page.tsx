@@ -63,7 +63,12 @@ export default async function TeacherPage() {
                 Pflegeberichte ansehen
               </Link>
             </div>
-            <div className="mt-3">
+            <div className="mt-3 space-y-1">
+              <p className="text-xs text-ink-muted">
+                {passwordStates[patient.id]
+                  ? 'Schüler-Passwort: gesetzt'
+                  : 'Schüler-Passwort: noch nicht angelegt'}
+              </p>
               <StudentPasswordDialog
                 patientId={patient.id}
                 patientName={patient.displayName}

@@ -4,6 +4,7 @@ import { PatientHeader } from '@/components/patient-header';
 import { SectionTabs } from '@/components/section-tabs';
 import { HttpError } from '@/lib/api-error';
 import { requirePatientAccess } from '@/server/services/access';
+import { hasStudentPassword } from '@/server/services/student-access';
 
 export default async function PatientLayout({
   children,
@@ -22,6 +23,9 @@ export default async function PatientLayout({
     throw error;
   }
 
+  const isTeacher = access.actor.type === 'teacher';
+  const passwordSet = isTeacher ? await hasStudentPassword(patientId) : false;
+
   return (
     <div className="space-y-4">
       <Link
@@ -32,7 +36,8 @@ export default async function PatientLayout({
       </Link>
       <PatientHeader
         patient={access.patient}
-        canEdit={access.actor.type === 'teacher'}
+        canEdit={isTeacher}
+        studentPassword={isTeacher ? { hasPassword: passwordSet } : undefined}
       />
       <SectionTabs patientId={patientId} />
       {children}
