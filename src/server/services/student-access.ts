@@ -4,7 +4,7 @@ import { db } from '@/db/client';
 import { auditLog, patients, studentGroups } from '@/db/schema';
 import { HttpError, validationErrorFromZod } from '@/lib/api-error';
 import type { Actor } from '@/lib/types';
-import { studentPasswordSchema } from '@/lib/validation/student-access';
+import { isStoredStudentPassword, studentPasswordSchema } from '@/lib/validation/student-access';
 import { serialiseWrites } from '@/server/write-queue';
 
 /** scrypt with a per-password salt; the hash is all that is ever stored. */
@@ -15,11 +15,10 @@ function hashPassword(password: string): string {
 }
 
 function passwordMatches(password: string, stored: string): boolean {
-  const [scheme, salt, hash] = stored.split('$');
-  if (scheme !== 'scrypt' || !salt || !hash) return false;
-  const expected = Buffer.from(hash, 'hex');
-  if (expected.length === 0) return false;
-  const actual = scryptSync(password, salt, expected.length);
+  if (!isStoredStudentPassword(stored)) return false;
+  const [, salt, hash] = stored.split('$');
+  const expected = Buffer.from(hash!, 'hex');
+  const actual = scryptSync(password, salt!, expected.length);
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
@@ -34,19 +33,25 @@ export interface StudentPasswordState {
  * because it cannot be verified any more.
  */
 export async function listStudentPasswordStates(): Promise<Record<string, boolean>> {
-  const rows = await db
-    .select({
-      patientId: studentGroups.patientId,
-      isActive: studentGroups.isActive,
-      accessCodeHash: studentGroups.accessCodeHash,
-    })
-    .from(studentGroups);
-  return Object.fromEntries(
-    rows.map((row) => [
-      row.patientId,
-      row.isActive === 1 && row.accessCodeHash.startsWith('scrypt$'),
-    ]),
+  const [patientRows, groupRows] = await Promise.all([
+    db.select({ id: patients.id }).from(patients),
+    db
+      .select({
+        patientId: studentGroups.patientId,
+        isActive: studentGroups.isActive,
+        accessCodeHash: studentGroups.accessCodeHash,
+      })
+      .from(studentGroups),
+  ]);
+
+  // Every patient is listed, so a caller never has to read an absent key as "no".
+  const states: Record<string, boolean> = Object.fromEntries(
+    patientRows.map((row) => [row.id, false]),
   );
+  for (const row of groupRows) {
+    states[row.patientId] = row.isActive === 1 && isStoredStudentPassword(row.accessCodeHash);
+  }
+  return states;
 }
 
 /** True when the patient has a usable student password. */
@@ -57,7 +62,7 @@ export async function hasStudentPassword(patientId: string): Promise<boolean> {
     .where(eq(studentGroups.patientId, patientId))
     .limit(1);
   const row = rows[0];
-  return Boolean(row && row.isActive === 1 && row.accessCodeHash.startsWith('scrypt$'));
+  return Boolean(row && row.isActive === 1 && isStoredStudentPassword(row.accessCodeHash));
 }
 
 /** Teacher-only: create the student password of one patient, or replace it. */

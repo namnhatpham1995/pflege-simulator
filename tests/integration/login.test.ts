@@ -1,11 +1,15 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { loginAttempts, patients, sessions } from '@/db/schema';
+import { loginAttempts, patients, sessions, studentGroups } from '@/db/schema';
 import { HttpError } from '@/lib/api-error';
 import { resetEnvCache } from '@/lib/env';
 import type { Actor } from '@/lib/types';
 import { GENERIC_LOGIN_FAILURE, login } from '@/server/auth/login';
 import { anonymousActor, requirePatientAccess } from '@/server/services/access';
-import { setStudentPassword } from '@/server/services/student-access';
+import {
+  hasStudentPassword,
+  listStudentPasswordStates,
+  setStudentPassword,
+} from '@/server/services/student-access';
 import { appDatabase } from '../helpers/database';
 import type { Database } from '@/db/client';
 
@@ -151,6 +155,50 @@ describe('student login', () => {
       setStudentPassword(anonymousActor('p-login'), 'p-login', { password: 'langgenug' }),
       403,
     );
+  });
+
+  it('keeps a password of one patient away from the other patients', async () => {
+    const now = new Date().toISOString();
+    await db
+      .insert(patients)
+      .values([
+        { id: 'p-a', displayName: 'Frau A', dateOfBirth: null, createdAt: now },
+        { id: 'p-b', displayName: 'Frau B', dateOfBirth: null, createdAt: now },
+      ])
+      .onConflictDoNothing();
+
+    await setStudentPassword(teacher, 'p-a', { password: 'nur-fuer-a' });
+
+    expect(await hasStudentPassword('p-a')).toBe(true);
+    expect(await hasStudentPassword('p-b')).toBe(false);
+    const states = await listStudentPasswordStates();
+    expect(states['p-a']).toBe(true);
+    expect(states['p-b']).toBe(false);
+
+    const result = await login('nur-fuer-a', { ip: '10.0.2.10' });
+    expect(result.actor).toMatchObject({ type: 'group', patientId: 'p-a' });
+  });
+
+  it('counts no password where an old hash format is stored', async () => {
+    const now = new Date().toISOString();
+    await db
+      .insert(patients)
+      .values({ id: 'p-legacy', displayName: 'Frau Alt', dateOfBirth: null, createdAt: now })
+      .onConflictDoNothing();
+    await db
+      .insert(studentGroups)
+      .values({
+        id: 'g-legacy',
+        displayName: 'Gruppe alt',
+        patientId: 'p-legacy',
+        accessCodeHash: `scrypt$16384$8$1$${'a'.repeat(32)}$${'b'.repeat(64)}`,
+        isActive: 1,
+      })
+      .onConflictDoNothing();
+
+    expect(await hasStudentPassword('p-legacy')).toBe(false);
+    expect((await listStudentPasswordStates())['p-legacy']).toBe(false);
+    await expectHttpError(login('a'.repeat(32), { ip: '10.0.2.9' }), 401);
   });
 
   it('keeps the teacher password independent of the student passwords', async () => {
