@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { HttpError, toErrorResponse } from '@/lib/api-error';
+import { CLASS_COOKIE_NAME } from '@/lib/class-access';
 import { SESSION_COOKIE_NAME } from '@/lib/types';
 import {
   destroySession,
@@ -18,6 +19,11 @@ export async function POST(request: Request): Promise<Response> {
 
     const response = new NextResponse(null, { status: 204 });
     response.cookies.set(SESSION_COOKIE_NAME, '', {
+      ...sessionCookieOptions(),
+      maxAge: 0,
+    });
+    // Leaving the app forgets the class password of this browser too.
+    response.cookies.set(CLASS_COOKIE_NAME, '', {
       ...sessionCookieOptions(),
       maxAge: 0,
     });

@@ -27,9 +27,9 @@ export default async function LoginPage() {
         </p>
         <h1 className="mt-1 text-2xl font-semibold text-ink">Anmeldung</h1>
         <p className="mt-2 text-sm text-ink-muted">
-          Die Lehrkraft meldet sich mit ihrem Passwort an. Studierende nutzen das Passwort, das die
-          Lehrkraft für ihren Patienten angelegt hat. Ohne Anmeldung bleibt der Übungsbetrieb über{' '}
-          <strong>Start</strong> offen.
+          Die Lehrkraft meldet sich mit ihrem Passwort an. Hat ein Patient ein eigenes Passwort,
+          öffnet er sich nach der Eingabe dieses Passworts. Studierende kommen über{' '}
+          <strong>Start</strong> mit dem Klassen-Passwort hinein.
         </p>
       </div>
       <div className="rounded-lg border border-line bg-surface p-5 shadow-panel">

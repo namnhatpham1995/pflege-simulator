@@ -6,7 +6,7 @@ import HomePage from '@/app/page';
 describe('HomePage', () => {
   it('offers Start as the primary way in', () => {
     render(<HomePage />);
-    expect(screen.getByRole('link', { name: 'Start' })).toHaveAttribute('href', '/patients');
+    expect(screen.getByRole('link', { name: 'Start' })).toHaveAttribute('href', '/start');
   });
 
   it('keeps the teacher sign-in as a secondary link', () => {

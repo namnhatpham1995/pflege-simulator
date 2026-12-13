@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ResetClassDataButton } from '@/components/reset-class-data-button';
+import { ClassPasswordCard } from '@/components/class-password-card';
 import { StudentPasswordDialog } from '@/components/student-password-dialog';
 import { formatDe } from '@/lib/date';
 import { patientLabel } from '@/lib/patients';
 import { requireActor } from '@/server/auth/session';
 import { listPatients } from '@/server/services/patients';
+import { isClassPasswordSet } from '@/server/services/class-access';
 import { listStudentPasswordStates } from '@/server/services/student-access';
 import type { Actor } from '@/lib/types';
 
@@ -25,9 +27,10 @@ export default async function TeacherPage() {
   if (!actor) redirect('/login');
   if (actor.type !== 'teacher') notFound();
 
-  const [patients, passwordStates] = await Promise.all([
+  const [patients, passwordStates, classPasswordSet] = await Promise.all([
     listPatients(),
     listStudentPasswordStates(),
+    isClassPasswordSet(),
   ]);
 
   return (
@@ -39,6 +42,8 @@ export default async function TeacherPage() {
           Schüler-Passwörter an und bearbeitet Namen und Geburtsdaten. Pflegeberichte liest sie nur.
         </p>
       </div>
+
+      <ClassPasswordCard isSet={classPasswordSet} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {patients.map((patient) => (

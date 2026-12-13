@@ -268,6 +268,16 @@ export const vitalEntryRevisions = sqliteTable(
   ],
 );
 
+/**
+ * One row per setting. The class password of the term lives here, so the
+ * teacher can set, change and remove it without touching the seed.
+ */
+export const appSettings = sqliteTable('app_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
 export const auditLog = sqliteTable(
   'audit_log',
   {
@@ -294,3 +304,4 @@ export type CareReportRow = typeof careReports.$inferSelect;
 export type CareReportRevisionRow = typeof careReportRevisions.$inferSelect;
 export type VitalEntryRevisionRow = typeof vitalEntryRevisions.$inferSelect;
 export type AuditLogRow = typeof auditLog.$inferSelect;
+export type AppSettingRow = typeof appSettings.$inferSelect;

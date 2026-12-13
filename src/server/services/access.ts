@@ -19,17 +19,21 @@ export function anonymousActor(patientId: string): Actor {
   };
 }
 
+/** The signed-in person of this request, or null for an open visit. */
+export async function currentSessionActor(request?: Request): Promise<Actor | null> {
+  const token = await readSessionToken(request);
+  if (!token) return null;
+  return resolveActorFromToken(token);
+}
+
 /**
  * A teacher session is honoured everywhere. A student session counts only for
  * its own patient, so a password never opens another patient's workspace.
  */
 export async function resolveVisitor(patientId: string, request?: Request): Promise<Actor> {
-  const token = await readSessionToken(request);
-  if (token) {
-    const actor = await resolveActorFromToken(token);
-    if (actor?.type === 'teacher') return actor;
-    if (actor?.type === 'group' && actor.patientId === patientId) return actor;
-  }
+  const actor = await currentSessionActor(request);
+  if (actor?.type === 'teacher') return actor;
+  if (actor?.type === 'group' && actor.patientId === patientId) return actor;
   return anonymousActor(patientId);
 }
 

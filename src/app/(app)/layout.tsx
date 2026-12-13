@@ -1,7 +1,10 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { LogoutButton } from '@/components/logout-button';
 import type { Actor } from '@/lib/types';
 import { requireActor } from '@/server/auth/session';
+import { hasClassAccess } from '@/server/auth/class-access';
+import { isClassPasswordSet } from '@/server/services/class-access';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   let actor: Actor | null = null;
@@ -11,6 +14,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     actor = null;
   }
   const isTeacher = actor?.type === 'teacher';
+
+  // With a class password set, only a signed-in person or a browser that typed
+  // it may use the app. Without one, Start stays open as before.
+  if (actor?.type !== 'teacher' && (await isClassPasswordSet())) {
+    if (!actor && !(await hasClassAccess())) redirect('/start');
+  }
 
   return (
     <div className="min-h-screen">

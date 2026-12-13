@@ -36,6 +36,13 @@
       "when": 1797142858826,
       "tag": "0004_add_vital_entry_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797148904930,
+      "tag": "0005_add_app_settings",
+      "breakpoints": true
     }
   ]
 }

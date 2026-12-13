@@ -13,7 +13,7 @@ export default function HomePage() {
       </p>
       <div className="flex flex-wrap items-center gap-4">
         <Link
-          href="/patients"
+          href="/start"
           className="inline-flex h-11 items-center rounded-md bg-accent px-6 text-sm font-semibold text-white hover:bg-blue-800"
         >
           Start

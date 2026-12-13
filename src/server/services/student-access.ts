@@ -1,26 +1,12 @@
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { auditLog, patients, studentGroups } from '@/db/schema';
 import { HttpError, validationErrorFromZod } from '@/lib/api-error';
 import type { Actor } from '@/lib/types';
 import { isStoredStudentPassword, studentPasswordSchema } from '@/lib/validation/student-access';
+import { hashPassword, passwordMatchesHash } from '@/server/auth/password';
 import { serialiseWrites } from '@/server/write-queue';
-
-/** scrypt with a per-password salt; the hash is all that is ever stored. */
-function hashPassword(password: string): string {
-  const salt = randomBytes(16).toString('hex');
-  const hash = scryptSync(password, salt, 64).toString('hex');
-  return `scrypt$${salt}$${hash}`;
-}
-
-function passwordMatches(password: string, stored: string): boolean {
-  if (!isStoredStudentPassword(stored)) return false;
-  const [, salt, hash] = stored.split('$');
-  const expected = Buffer.from(hash!, 'hex');
-  const actual = scryptSync(password, salt!, expected.length);
-  return expected.length === actual.length && timingSafeEqual(expected, actual);
-}
 
 export interface StudentPasswordState {
   patientId: string;
@@ -130,6 +116,52 @@ export async function setStudentPassword(
   );
 }
 
+/**
+ * Teacher-only: remove the student password of one patient. The group row stays
+ * because care reports point at it, but it is inactive and holds no password,
+ * so the patient is open again and an open student session ends.
+ */
+export async function clearStudentPassword(
+  actor: Actor,
+  patientId: string,
+): Promise<StudentPasswordState> {
+  if (actor.type !== 'teacher') {
+    throw HttpError.forbidden('Nur die Lehrkraft darf Schüler-Passwörter ändern.');
+  }
+
+  const rows = await db
+    .select({ id: studentGroups.id })
+    .from(studentGroups)
+    .where(eq(studentGroups.patientId, patientId))
+    .limit(1);
+  const group = rows[0];
+  if (!group) return { patientId, hasPassword: false };
+
+  const now = new Date().toISOString();
+  await serialiseWrites(() =>
+    db.transaction(async (tx) => {
+      await tx
+        .update(studentGroups)
+        .set({ isActive: 0, accessCodeHash: '' })
+        .where(eq(studentGroups.id, group.id));
+
+      await tx.insert(auditLog).values({
+        id: randomUUID(),
+        actorType: actor.type,
+        actorId: actor.id,
+        patientId,
+        entityType: 'student_group',
+        entityId: group.id,
+        action: 'clear_student_password',
+        changes: JSON.stringify([{ field: 'password', from: 'gesetzt', to: null }]),
+        occurredAt: now,
+      });
+    }),
+  );
+
+  return { patientId, hasPassword: false };
+}
+
 export interface StudentLogin {
   actor: Actor;
   patientId: string;
@@ -149,7 +181,7 @@ export async function findStudentByPassword(password: string): Promise<StudentLo
     .where(eq(studentGroups.isActive, 1));
 
   for (const row of rows) {
-    if (!passwordMatches(password, row.accessCodeHash)) continue;
+    if (!passwordMatchesHash(password, row.accessCodeHash)) continue;
     return {
       patientId: row.patientId,
       actor: {
