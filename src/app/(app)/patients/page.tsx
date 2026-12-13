@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { formatDe } from '@/lib/date';
+import { patientLabel } from '@/lib/patients';
 import { listPatients } from '@/server/services/patients';
 
 export const metadata = {
@@ -30,7 +31,7 @@ export default async function PatientsPage() {
               className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-sm shadow-panel hover:border-accent"
             >
               <span>
-                <span className="block font-medium text-ink">{patient.displayName}</span>
+                <span className="block font-medium text-ink">{patientLabel(patient)}</span>
                 <span className="block text-xs text-ink-muted">
                   {patient.dateOfBirth
                     ? `Geburtsdatum: ${formatDe(patient.dateOfBirth)}`

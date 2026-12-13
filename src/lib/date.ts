@@ -113,6 +113,40 @@ export function formatDeDateTime(date: string, time: string): string {
   return `${formatDe(date)} ${time}`;
 }
 
+/** Whole years from the date of birth to today; null for no or invalid date. */
+export function ageInYears(dateOfBirth: string, today: string = todayInBerlin()): number | null {
+  const birth = parseParts(dateOfBirth);
+  const reference = parseParts(today);
+  if (!birth || !reference) return null;
+
+  let age = reference.year - birth.year;
+  if (
+    reference.month < birth.month ||
+    (reference.month === birth.month && reference.day < birth.day)
+  ) {
+    age -= 1;
+  }
+  return age >= 0 ? age : null;
+}
+
+/** An ISO timestamp (stored in UTC) as Berlin wall time, e.g. "12.11.2026 09:15". */
+export function formatIsoDateTimeDe(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return iso;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Berlin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(ms));
+  const get = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  return `${get('day')}.${get('month')}.${get('year')} ${get('hour')}:${get('minute')}`;
+}
+
 export type DashboardView = 'day' | 'week';
 
 export function parseView(value: string | null | undefined): DashboardView {

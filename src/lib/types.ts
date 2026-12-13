@@ -154,6 +154,12 @@ export interface VitalEntry {
   pulseSiteDetail?: string | null;
   /** The person who documented the value (Handzeichen). */
   handzeichen?: string | null;
+  /** Newest saved version of the submission; 1 until the first correction. */
+  version?: number;
+  /** ISO timestamp of the newest saved version. */
+  lastChangedAt?: string;
+  /** Who saved the newest version. */
+  lastChangedBy?: ActorType;
 }
 
 /** The rows of one save, shown in the Vitalwerte tab as one line. */
@@ -168,6 +174,31 @@ export interface EntryGroup {
   pulseSite?: PulseSite | null;
   pulseSiteDetail?: string | null;
   handzeichen?: string | null;
+  /** Newest saved version of the submission; 1 until the first correction. */
+  version?: number;
+  /** ISO timestamp of the newest saved version. */
+  lastChangedAt?: string;
+  /** Who saved the newest version. */
+  lastChangedBy?: ActorType;
+}
+
+/** One immutable snapshot of a measurement submission. */
+export interface VitalEntryRevision {
+  id: string;
+  patientId: string;
+  submissionId: string;
+  version: number;
+  category: MeasurementCategory;
+  observedDate: string;
+  observedTime: string;
+  values: Partial<Record<VitalField, number>>;
+  pulseRhythm: PulseRhythm | null;
+  pulseSite: PulseSite | null;
+  pulseSiteDetail: string | null;
+  handzeichen: string | null;
+  actorType: ActorType;
+  actorId: string;
+  createdAt: string;
 }
 
 export type RecentEntries = Record<MeasurementCategory, EntryGroup[]>;

@@ -1,9 +1,12 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ResetClassDataButton } from '@/components/reset-class-data-button';
+import { StudentPasswordDialog } from '@/components/student-password-dialog';
 import { formatDe } from '@/lib/date';
+import { patientLabel } from '@/lib/patients';
 import { requireActor } from '@/server/auth/session';
 import { listPatients } from '@/server/services/patients';
+import { listStudentPasswordStates } from '@/server/services/student-access';
 import type { Actor } from '@/lib/types';
 
 export const metadata = {
@@ -22,16 +25,18 @@ export default async function TeacherPage() {
   if (!actor) redirect('/login');
   if (actor.type !== 'teacher') notFound();
 
-  const patients = await listPatients();
+  const [patients, passwordStates] = await Promise.all([
+    listPatients(),
+    listStudentPasswordStates(),
+  ]);
 
   return (
     <section className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold text-ink">Lehrkraft-Konsole</h1>
         <p className="text-sm text-ink-muted">
-          Zugriff auf alle fiktiven Patienten. Die Lehrkraft kann Messwerte eintragen und
-          löschen, Pflegeberichte nur lesen; Namen und Geburtsdaten lassen sich im Patientenbereich
-          bearbeiten.
+          Zugriff auf alle fiktiven Patienten. Die Lehrkraft korrigiert Messwerte, legt
+          Schüler-Passwörter an und bearbeitet Namen und Geburtsdaten. Pflegeberichte liest sie nur.
         </p>
       </div>
 
@@ -41,7 +46,7 @@ export default async function TeacherPage() {
             key={patient.id}
             className="rounded-lg border border-line bg-surface p-3 shadow-panel"
           >
-            <p className="text-sm font-medium text-ink">{patient.displayName}</p>
+            <p className="text-sm font-medium text-ink">{patientLabel(patient)}</p>
             <p className="text-xs text-ink-muted">
               {patient.dateOfBirth
                 ? `Geburtsdatum: ${formatDe(patient.dateOfBirth)}`
@@ -57,6 +62,13 @@ export default async function TeacherPage() {
               >
                 Pflegeberichte ansehen
               </Link>
+            </div>
+            <div className="mt-3">
+              <StudentPasswordDialog
+                patientId={patient.id}
+                patientName={patient.displayName}
+                hasPassword={passwordStates[patient.id] ?? false}
+              />
             </div>
           </div>
         ))}

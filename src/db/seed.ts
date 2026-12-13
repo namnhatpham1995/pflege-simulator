@@ -2,13 +2,15 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { config as loadEnv } from 'dotenv';
+import { and, eq, isNull } from 'drizzle-orm';
 import { db as defaultDb, type Database } from './client';
 import { patients } from './schema';
 
 /**
- * Idempotent seed: exactly ten fictional patients with stable identifiers and
- * no stored date of birth. No groups or access codes are created any more, and
- * onConflictDoNothing keeps a teacher's edited name and date of birth.
+ * Idempotent seed: exactly ten fictional patients with stable identifiers. A
+ * missing date of birth is filled once, so the name can show the age; a date a
+ * teacher already set is never overwritten. No groups or access codes are
+ * created here, because the teacher creates the student passwords.
  */
 
 const NAMESPACE = '0f6b7d8e-3c21-4f8a-9b57-2d9f4c1a6e30';
@@ -16,19 +18,20 @@ const NAMESPACE = '0f6b7d8e-3c21-4f8a-9b57-2d9f4c1a6e30';
 interface SeedPatient {
   slug: string;
   displayName: string;
+  dateOfBirth: string;
 }
 
 const SEED_PATIENTS: SeedPatient[] = [
-  { slug: 'albrecht', displayName: 'Frau Albrecht (Zimmer 101)' },
-  { slug: 'brandt', displayName: 'Herr Brandt (Zimmer 102)' },
-  { slug: 'czerwenka', displayName: 'Frau Czerwenka (Zimmer 103)' },
-  { slug: 'dorn', displayName: 'Herr Dorn (Zimmer 104)' },
-  { slug: 'ebert', displayName: 'Frau Ebert (Zimmer 105)' },
-  { slug: 'fahimi', displayName: 'Herr Fahimi (Zimmer 106)' },
-  { slug: 'gerlach', displayName: 'Frau Gerlach (Zimmer 107)' },
-  { slug: 'hoffmann', displayName: 'Herr Hoffmann (Zimmer 108)' },
-  { slug: 'iwanowa', displayName: 'Frau Iwanowa (Zimmer 109)' },
-  { slug: 'jansen', displayName: 'Herr Jansen (Zimmer 110)' },
+  { slug: 'albrecht', displayName: 'Frau Albrecht (Zimmer 101)', dateOfBirth: '1948-03-07' },
+  { slug: 'brandt', displayName: 'Herr Brandt (Zimmer 102)', dateOfBirth: '1955-11-02' },
+  { slug: 'czerwenka', displayName: 'Frau Czerwenka (Zimmer 103)', dateOfBirth: '1962-06-21' },
+  { slug: 'dorn', displayName: 'Herr Dorn (Zimmer 104)', dateOfBirth: '1937-01-30' },
+  { slug: 'ebert', displayName: 'Frau Ebert (Zimmer 105)', dateOfBirth: '1969-04-12' },
+  { slug: 'fahimi', displayName: 'Herr Fahimi (Zimmer 106)', dateOfBirth: '1978-09-08' },
+  { slug: 'gerlach', displayName: 'Frau Gerlach (Zimmer 107)', dateOfBirth: '1951-12-17' },
+  { slug: 'hoffmann', displayName: 'Herr Hoffmann (Zimmer 108)', dateOfBirth: '1943-07-25' },
+  { slug: 'iwanowa', displayName: 'Frau Iwanowa (Zimmer 109)', dateOfBirth: '1985-02-14' },
+  { slug: 'jansen', displayName: 'Herr Jansen (Zimmer 110)', dateOfBirth: '1972-10-05' },
 ];
 
 function uuidv5(name: string, namespace = NAMESPACE): string {
@@ -67,16 +70,27 @@ export async function seedDatabase(
   let createdPatients = 0;
 
   for (const patient of SEED_PATIENTS) {
+    const id = patientIdFor(patient.slug);
     const inserted = await database
       .insert(patients)
       .values({
-        id: patientIdFor(patient.slug),
+        id,
         displayName: patient.displayName,
+        dateOfBirth: patient.dateOfBirth,
         createdAt: now,
       })
       .onConflictDoNothing()
       .returning({ id: patients.id });
     createdPatients += inserted.length;
+
+    // An existing patient keeps every edited detail; only a missing date of
+    // birth is filled, so the age can be shown without inventing one.
+    if (inserted.length === 0) {
+      await database
+        .update(patients)
+        .set({ dateOfBirth: patient.dateOfBirth })
+        .where(and(eq(patients.id, id), isNull(patients.dateOfBirth)));
+    }
   }
 
   options.log?.(`Patienten: ${SEED_PATIENTS.length}, neu angelegt: ${createdPatients}`);

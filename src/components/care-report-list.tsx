@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ActorTag } from '@/components/actor-tag';
 import { Button } from '@/components/ui/button';
 import { formatDe } from '@/lib/date';
 import { SHIFT_LABELS, type CareReport, type CareReportRevision } from '@/lib/types';
@@ -169,7 +170,10 @@ export function CareReportList({ patientId, reports }: CareReportListProps) {
                 <ol className="mt-2 space-y-2">
                   {history.map((revision) => (
                     <li key={revision.id} className="rounded border border-line bg-surface px-2 py-1 text-xs">
-                      <p className="font-medium text-ink-muted">Fassung {revision.version}</p>
+                      <p className="flex flex-wrap items-center gap-2 font-medium text-ink-muted">
+                        Fassung {revision.version}
+                        <ActorTag actor={revision.actorType} />
+                      </p>
                       <p className="whitespace-pre-wrap text-ink">{revision.body}</p>
                     </li>
                   ))}

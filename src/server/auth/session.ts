@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { sessions } from '@/db/schema';
+import { sessions, studentGroups } from '@/db/schema';
 import { HttpError } from '@/lib/api-error';
 import { getEnv } from '@/lib/env';
 import { SESSION_COOKIE_NAME, type Actor } from '@/lib/types';
@@ -75,8 +75,25 @@ export async function resolveActorFromToken(token: string): Promise<Actor | null
     };
   }
 
-  // Group sessions are gone; an old row is simply not an actor any more.
-  return null;
+  // A student session belongs to one active group of one patient.
+  const groups = await db
+    .select({
+      id: studentGroups.id,
+      displayName: studentGroups.displayName,
+      patientId: studentGroups.patientId,
+    })
+    .from(studentGroups)
+    .where(and(eq(studentGroups.id, row.actorId), eq(studentGroups.isActive, 1)))
+    .limit(1);
+
+  const group = groups[0];
+  if (!group) return null;
+  return {
+    type: 'group',
+    id: group.id,
+    displayName: group.displayName,
+    patientId: group.patientId,
+  };
 }
 
 export function readCookieValue(cookieHeader: string | null, name: string): string | undefined {

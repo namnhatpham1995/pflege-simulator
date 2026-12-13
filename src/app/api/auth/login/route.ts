@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { parseJsonBody, toErrorResponse } from '@/lib/api-error';
 import { SESSION_COOKIE_NAME } from '@/lib/types';
-import { loginAsTeacher } from '@/server/auth/login';
+import { login } from '@/server/auth/login';
 import {
   destroySession,
   readCookieValue,
@@ -25,14 +25,14 @@ export async function POST(request: Request): Promise<Response> {
     assertSameOrigin(request);
     const body = await parseJsonBody(request, loginBodySchema);
 
-    const result = await loginAsTeacher(body.password, { ip: clientIp(request) });
+    const result = await login(body.password, { ip: clientIp(request) });
 
     // Session fixation: an existing cookie is revoked before issuing the new one.
     const existingToken = readCookieValue(request.headers.get('cookie'), SESSION_COOKIE_NAME);
     if (existingToken) await destroySession(existingToken);
 
     const response = NextResponse.json(
-      { actor: result.actor },
+      { actor: result.actor, redirectTo: result.redirectTo },
       { headers: { 'Cache-Control': 'no-store' } },
     );
     response.cookies.set(SESSION_COOKIE_NAME, result.session.token, sessionCookieOptions());

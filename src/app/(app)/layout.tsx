@@ -4,13 +4,13 @@ import type { Actor } from '@/lib/types';
 import { requireActor } from '@/server/auth/session';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  let teacher: Actor | null = null;
+  let actor: Actor | null = null;
   try {
-    const actor = await requireActor();
-    teacher = actor.type === 'teacher' ? actor : null;
+    actor = await requireActor();
   } catch {
-    teacher = null;
+    actor = null;
   }
+  const isTeacher = actor?.type === 'teacher';
 
   return (
     <div className="min-h-screen">
@@ -24,23 +24,25 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               Pflegedokumentation – Simulation
             </Link>
             <p className="text-sm font-medium text-ink">
-              {teacher ? teacher.displayName : 'Anonymer Übungsbetrieb'}
+              {actor ? actor.displayName : 'Anonymer Übungsbetrieb'}
             </p>
           </div>
           <div className="flex items-center gap-3">
             <Link href="/patients" className="text-sm text-ink-muted hover:text-ink">
               Patienten
             </Link>
-            {teacher ? (
+            {isTeacher ? (
               <>
                 <Link href="/teacher" className="text-sm text-ink-muted hover:text-ink">
                   Lehrkraft-Konsole
                 </Link>
                 <LogoutButton />
               </>
+            ) : actor ? (
+              <LogoutButton />
             ) : (
               <Link href="/login" className="text-sm text-ink-muted hover:text-ink">
-                Lehrkraft-Anmeldung
+                Anmeldung
               </Link>
             )}
           </div>

@@ -2,12 +2,13 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { ActorTag } from '@/components/actor-tag';
 import { DatePartsPicker } from '@/components/date-parts-picker';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { cn } from '@/lib/cn';
-import { formatDeDateTime, nowInBerlin, todayInBerlin } from '@/lib/date';
+import { nowInBerlin } from '@/lib/date';
 import {
   PULSE_RHYTHMS,
   PULSE_RHYTHM_LABELS,
@@ -19,27 +20,19 @@ import {
   type PulseRhythm,
   type PulseSite,
   type RecentEntries,
-  type VitalField,
+  type VitalEntryRevision,
 } from '@/lib/types';
-import { formatVitalValue, pulseDetailsLabel, RECENT_ENTRIES_LIMIT } from '@/lib/vitals';
+import {
+  formatVitalValue,
+  groupSummary,
+  revisionSummary,
+  RECENT_ENTRIES_LIMIT,
+} from '@/lib/vitals';
 import { HANDZEICHEN_MAX, VITAL_RULES } from '@/lib/validation/vitals';
 
 export interface VitalwertePanelProps {
   patientId: string;
   recent: RecentEntries;
-}
-
-function groupLabel(group: EntryGroup): string {
-  // The category order keeps the line identical to the Dashboard tooltip.
-  const values = (categoryDefinition(group.category).fields as readonly VitalField[])
-    .filter((field) => group.values[field] !== undefined)
-    .map(
-      (field) =>
-        `${VITAL_RULES[field].label}: ${formatVitalValue(field, group.values[field]!)} ${VITAL_RULES[field].unit}`,
-    )
-    .join(' · ');
-  const details = pulseDetailsLabel(group);
-  return details ? `${values} · ${details}` : values;
 }
 
 /** The category tabs shown before a category is chosen, in three visible groups. */
@@ -48,6 +41,15 @@ const CATEGORY_GROUPS: readonly (readonly MeasurementCategory[])[] = [
   ['gewicht', 'groesse'],
   ['schmerzen', 'blutzucker'],
 ];
+
+function valuesFromGroup(group: EntryGroup): Record<string, string> {
+  return Object.fromEntries(
+    categoryDefinition(group.category).fields.map((field) => [
+      field,
+      group.values[field] === undefined ? '' : formatVitalValue(field, group.values[field]!),
+    ]),
+  );
+}
 
 export function VitalwertePanel({ patientId, recent }: VitalwertePanelProps) {
   const router = useRouter();
@@ -65,8 +67,23 @@ export function VitalwertePanel({ patientId, recent }: VitalwertePanelProps) {
   const [saved, setSaved] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [recentEntries, setRecentEntries] = useState<RecentEntries>(recent);
-  const [deleteTarget, setDeleteTarget] = useState<EntryGroup | null>(null);
-  const [deleting, setDeleting] = useState(false);
+
+  const [editTarget, setEditTarget] = useState<EntryGroup | null>(null);
+  const [editValues, setEditValues] = useState<Record<string, string>>({});
+  const [editDate, setEditDate] = useState('');
+  const [editTime, setEditTime] = useState('');
+  const [editRhythm, setEditRhythm] = useState<PulseRhythm | ''>('');
+  const [editSite, setEditSite] = useState<PulseSite | ''>('');
+  const [editSiteDetail, setEditSiteDetail] = useState('');
+  const [editHandzeichen, setEditHandzeichen] = useState('');
+  const [editErrors, setEditErrors] = useState<Record<string, string>>({});
+  const [editMessage, setEditMessage] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const [historyTarget, setHistoryTarget] = useState<EntryGroup | null>(null);
+  const [history, setHistory] = useState<VitalEntryRevision[]>([]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [loadingHistory, setLoadingHistory] = useState(false);
 
   function resetPulseDetails() {
     setPulseRhythm('');
@@ -146,29 +163,100 @@ export function VitalwertePanel({ patientId, recent }: VitalwertePanelProps) {
     }
   }
 
-  async function confirmDelete() {
-    if (!deleteTarget || !active) return;
-    setDeleting(true);
+  function openEdit(group: EntryGroup) {
+    setEditTarget(group);
+    setEditValues(valuesFromGroup(group));
+    setEditDate(group.observedDate);
+    setEditTime(group.observedTime);
+    setEditRhythm(group.pulseRhythm ?? '');
+    setEditSite(group.pulseSite ?? '');
+    setEditSiteDetail(group.pulseSiteDetail ?? '');
+    setEditHandzeichen(group.handzeichen ?? '');
+    setEditErrors({});
+    setEditMessage(null);
+  }
+
+  async function saveEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editTarget || savingEdit) return;
+    const category = editTarget.category;
+    const definition = categoryDefinition(category);
+
+    setSavingEdit(true);
+    setEditErrors({});
+    setEditMessage(null);
+
+    const payload: Record<string, unknown> = {
+      category,
+      values: Object.fromEntries(
+        definition.fields.map((field) => [field, editValues[field] ?? '']),
+      ),
+      date: editDate,
+      time: editTime,
+      handzeichen: editHandzeichen.trim(),
+    };
+    if (category === 'puls') {
+      if (editRhythm) payload.pulseRhythm = editRhythm;
+      if (editSite) payload.pulseSite = editSite;
+      if (editSite === 'sonstige' && editSiteDetail.trim()) {
+        payload.pulseSiteDetail = editSiteDetail.trim();
+      }
+    }
+
     try {
       const response = await fetch(
-        `/api/patients/${patientId}/vitals/${deleteTarget.submissionId}`,
-        { method: 'DELETE' },
+        `/api/patients/${patientId}/vitals/${editTarget.submissionId}`,
+        {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        },
       );
+
       if (!response.ok) {
-        setMessage('Der Eintrag konnte nicht gelöscht werden.');
+        const body = (await response.json().catch(() => null)) as
+          | { error?: { message?: string; fields?: Record<string, string> } }
+          | null;
+        setEditErrors(body?.error?.fields ?? {});
+        setEditMessage(body?.error?.message ?? 'Die Änderung konnte nicht gespeichert werden.');
         return;
       }
-      const submissionId = deleteTarget.submissionId;
+
+      const result = (await response.json()) as { group: EntryGroup };
       setRecentEntries((current) => ({
         ...current,
-        [active]: current[active].filter((group) => group.submissionId !== submissionId),
+        [result.group.category]: current[result.group.category].map((group) =>
+          group.submissionId === result.group.submissionId ? result.group : group,
+        ),
       }));
-      setDeleteTarget(null);
+      setEditTarget(null);
       router.refresh();
     } catch {
-      setMessage('Der Eintrag konnte nicht gelöscht werden.');
+      setEditMessage('Die Änderung konnte nicht gespeichert werden.');
     } finally {
-      setDeleting(false);
+      setSavingEdit(false);
+    }
+  }
+
+  async function openHistory(group: EntryGroup) {
+    setHistoryTarget(group);
+    setHistory([]);
+    setHistoryError(null);
+    setLoadingHistory(true);
+    try {
+      const response = await fetch(
+        `/api/patients/${patientId}/vitals/${group.submissionId}/revisions`,
+      );
+      if (!response.ok) {
+        setHistoryError('Der Verlauf konnte nicht geladen werden.');
+        return;
+      }
+      const payload = (await response.json()) as { revisions: VitalEntryRevision[] };
+      setHistory(payload.revisions);
+    } catch {
+      setHistoryError('Der Verlauf konnte nicht geladen werden.');
+    } finally {
+      setLoadingHistory(false);
     }
   }
 
@@ -213,6 +301,8 @@ export function VitalwertePanel({ patientId, recent }: VitalwertePanelProps) {
 
   const definition = categoryDefinition(active);
   const groups = recentEntries[active];
+  const currentVersion =
+    historyTarget?.version ?? (history.length > 0 ? history[history.length - 1]!.version : 0);
 
   return (
     <div className="space-y-5">
@@ -395,58 +485,256 @@ export function VitalwertePanel({ patientId, recent }: VitalwertePanelProps) {
           </p>
         ) : (
           <ol className="divide-y divide-line rounded-lg border border-line bg-surface shadow-panel">
-            {groups.map((group) => (
-              <li
-                key={group.submissionId}
-                data-testid={`recent-${group.submissionId}`}
-                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
-              >
-                <span>
-                  <span className="font-medium text-ink">
-                    {formatDeDateTime(group.observedDate, group.observedTime)}
-                  </span>
-                  <span className="ml-2 text-ink-muted">{groupLabel(group)}</span>
-                  {group.handzeichen ? (
-                    <span className="ml-2 text-xs text-ink-muted">
-                      Handzeichen: {group.handzeichen}
-                    </span>
-                  ) : null}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Eintrag vom ${formatDeDateTime(group.observedDate, group.observedTime)} löschen`}
-                  onClick={() => setDeleteTarget(group)}
+            {groups.map((group) => {
+              const summary = groupSummary(group);
+              return (
+                <li
+                  key={group.submissionId}
+                  data-testid={`recent-${group.submissionId}`}
+                  className="flex flex-wrap items-start justify-between gap-2 px-3 py-2 text-sm"
                 >
-                  Löschen
-                </Button>
-              </li>
-            ))}
+                  <span className="min-w-0">
+                    <span className="font-medium text-ink">{summary.when}</span>
+                    <span className="ml-2 text-ink-muted">{summary.details}</span>
+                    {summary.handzeichen ? (
+                      <span className="ml-2 text-xs text-ink-muted">
+                        Handzeichen: {summary.handzeichen}
+                      </span>
+                    ) : null}
+                    <span className="block text-xs text-ink-muted">
+                      Erfasst: {summary.recordedAt} · {summary.version}{' '}
+                      {summary.version === 1 ? 'Fassung' : 'Fassungen'}
+                    </span>
+                    {summary.lastChangedAt && summary.lastChangedBy ? (
+                      <span className="block text-xs text-ink-muted">
+                        Geändert: {summary.lastChangedAt}{' '}
+                        <ActorTag actor={summary.lastChangedBy} />
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="flex shrink-0 gap-1">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      aria-label={`Eintrag vom ${summary.when} bearbeiten`}
+                      onClick={() => openEdit(group)}
+                    >
+                      Bearbeiten
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Verlauf für den Eintrag vom ${summary.when}`}
+                      onClick={() => void openHistory(group)}
+                    >
+                      Verlauf
+                    </Button>
+                  </span>
+                </li>
+              );
+            })}
           </ol>
         )}
       </section>
 
       <Dialog
-        open={deleteTarget !== null}
-        onClose={() => setDeleteTarget(null)}
-        title="Eintrag löschen"
+        open={editTarget !== null}
+        onClose={() => setEditTarget(null)}
+        title="Eintrag korrigieren"
+        className="max-w-2xl"
+      >
+        {editTarget ? (
+          <form onSubmit={saveEdit} className="space-y-4" data-testid="entry-edit-form">
+            <p className="text-xs text-ink-muted">
+              Löschen ist nicht möglich. Die bisherige Fassung bleibt im Verlauf erhalten und
+              zeigt, wer sie gespeichert hat.
+            </p>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              {categoryDefinition(editTarget.category).fields.map((field) => (
+                <Field
+                  key={field}
+                  label={`${VITAL_RULES[field].label} (${VITAL_RULES[field].unit})`}
+                  htmlFor={`edit-${field}`}
+                  error={editErrors[field]}
+                  required
+                >
+                  <input
+                    id={`edit-${field}`}
+                    value={editValues[field] ?? ''}
+                    inputMode={VITAL_RULES[field].kind === 'integer' ? 'numeric' : 'decimal'}
+                    autoComplete="off"
+                    onChange={(event) =>
+                      setEditValues((current) => ({ ...current, [field]: event.target.value }))
+                    }
+                    className="h-10 rounded-md border border-line bg-surface px-3 text-sm text-ink tabular-nums"
+                  />
+                </Field>
+              ))}
+            </div>
+
+            {editTarget.category === 'puls' ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field
+                  label="Pulsrhythmus"
+                  htmlFor="edit-pulse-rhythm"
+                  error={editErrors.pulseRhythm}
+                  required
+                >
+                  <select
+                    id="edit-pulse-rhythm"
+                    value={editRhythm}
+                    onChange={(event) => setEditRhythm(event.target.value as PulseRhythm | '')}
+                    className="h-10 rounded-md border border-line bg-surface px-2 text-sm text-ink"
+                  >
+                    <option value="">Bitte wählen</option>
+                    {PULSE_RHYTHMS.map((rhythm) => (
+                      <option key={rhythm} value={rhythm}>
+                        {PULSE_RHYTHM_LABELS[rhythm]}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+
+                <Field
+                  label="Messort"
+                  htmlFor="edit-pulse-site"
+                  error={editErrors.pulseSite}
+                  required
+                >
+                  <select
+                    id="edit-pulse-site"
+                    value={editSite}
+                    onChange={(event) => setEditSite(event.target.value as PulseSite | '')}
+                    className="h-10 rounded-md border border-line bg-surface px-2 text-sm text-ink"
+                  >
+                    <option value="">Bitte wählen</option>
+                    {PULSE_SITES.map((site) => (
+                      <option key={site} value={site}>
+                        {site === 'sonstige' ? 'Anderer Messort' : PULSE_SITE_LABELS[site]}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+
+                {editSite === 'sonstige' ? (
+                  <Field
+                    label="Messort (manuell)"
+                    htmlFor="edit-pulse-site-detail"
+                    error={editErrors.pulseSiteDetail}
+                    required
+                  >
+                    <input
+                      id="edit-pulse-site-detail"
+                      value={editSiteDetail}
+                      autoComplete="off"
+                      onChange={(event) => setEditSiteDetail(event.target.value)}
+                      className="h-10 rounded-md border border-line bg-surface px-3 text-sm text-ink"
+                    />
+                  </Field>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-end gap-4">
+              <DatePartsPicker value={editDate} onChange={setEditDate} label="Tag" />
+              <Field label="Uhrzeit (HH:MM)" htmlFor="edit-time" error={editErrors.time} required>
+                <input
+                  id="edit-time"
+                  type="time"
+                  value={editTime}
+                  onChange={(event) => setEditTime(event.target.value)}
+                  className="h-9 rounded-md border border-line bg-surface px-2 text-sm text-ink tabular-nums"
+                />
+              </Field>
+            </div>
+
+            <Field
+              label="Handzeichen (Name)"
+              htmlFor="edit-handzeichen"
+              error={editErrors.handzeichen}
+              hint="Wer den Wert dokumentiert hat."
+            >
+              <input
+                id="edit-handzeichen"
+                value={editHandzeichen}
+                maxLength={HANDZEICHEN_MAX}
+                autoComplete="off"
+                onChange={(event) => setEditHandzeichen(event.target.value)}
+                className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink"
+              />
+            </Field>
+
+            {editMessage ? (
+              <p role="alert" className="rounded-md border border-danger bg-danger-soft px-3 py-2 text-sm text-danger">
+                {editMessage}
+              </p>
+            ) : null}
+
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => setEditTarget(null)}
+                disabled={savingEdit}
+              >
+                Abbrechen
+              </Button>
+              <Button type="submit" disabled={savingEdit}>
+                {savingEdit ? 'Speichern…' : 'Änderung speichern'}
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </Dialog>
+
+      <Dialog
+        open={historyTarget !== null}
+        onClose={() => setHistoryTarget(null)}
+        title="Verlauf"
         footer={
-          <>
-            <Button variant="secondary" onClick={() => setDeleteTarget(null)} disabled={deleting}>
-              Abbrechen
-            </Button>
-            <Button variant="danger" onClick={() => void confirmDelete()} disabled={deleting}>
-              {deleting ? 'Löschen…' : 'Löschen'}
-            </Button>
-          </>
+          <Button variant="secondary" onClick={() => setHistoryTarget(null)}>
+            Schließen
+          </Button>
         }
       >
-        {deleteTarget ? (
-          <p className="text-sm text-ink">
-            {formatDeDateTime(deleteTarget.observedDate, deleteTarget.observedTime)} –{' '}
-            {groupLabel(deleteTarget)}. Der Eintrag wird endgültig entfernt.
+        {loadingHistory ? (
+          <p className="text-sm text-ink-muted">Verlauf wird geladen…</p>
+        ) : historyError ? (
+          <p role="alert" className="text-sm text-danger">
+            {historyError}
           </p>
-        ) : null}
+        ) : history.length === 0 ? (
+          <p className="text-sm text-ink-muted">Keine Fassungen gespeichert.</p>
+        ) : (
+          <ol className="space-y-2" data-testid="entry-history">
+            {[...history].reverse().map((revision) => {
+              const summary = revisionSummary(revision);
+              return (
+                <li
+                  key={revision.id}
+                  className="rounded-md border border-line bg-surface-muted px-3 py-2 text-sm"
+                >
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-semibold text-ink">Fassung {revision.version}</span>
+                    <ActorTag actor={revision.actorType} />
+                    {revision.version === currentVersion ? (
+                      <span className="rounded bg-accent-soft px-1.5 py-0.5 font-medium text-accent">
+                        aktuell
+                      </span>
+                    ) : null}
+                    <span className="text-ink-muted">Gespeichert: {summary.recordedAt}</span>
+                  </div>
+                  <p className="mt-1 text-ink">
+                    {summary.when} · {summary.details}
+                  </p>
+                  {summary.handzeichen ? (
+                    <p className="text-xs text-ink-muted">Handzeichen: {summary.handzeichen}</p>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+        )}
       </Dialog>
     </div>
   );

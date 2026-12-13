@@ -6,12 +6,15 @@ import {
   VITAL_FIELD_UNITS,
   categoryDefinition,
   categoryForKind,
+  type ActorType,
   type EntryGroup,
   type MeasurementCategory,
   type RecentEntries,
   type VitalEntry,
+  type VitalEntryRevision,
   type VitalField,
 } from '@/lib/types';
+import { formatDeDateTime, formatIsoDateTimeDe } from '@/lib/date';
 import { VITAL_RULES } from '@/lib/validation/vitals';
 
 export const RECENT_ENTRIES_LIMIT = 50;
@@ -41,7 +44,9 @@ export function entryValuesLabel(entries: VitalEntry[]): string {
 }
 
 /** "Arrhythmisch · A. radialis (Handgelenk)"; null when nothing was documented. */
-export function pulseDetailsLabel(group: EntryGroup): string | null {
+export function pulseDetailsLabel(
+  group: Pick<EntryGroup, 'category' | 'pulseRhythm' | 'pulseSite' | 'pulseSiteDetail'>,
+): string | null {
   if (group.category !== 'puls') return null;
 
   const parts: string[] = [];
@@ -80,6 +85,9 @@ export function groupEntries(entries: VitalEntry[]): EntryGroup[] {
       pulseSite: entry.pulseSite ?? null,
       pulseSiteDetail: entry.pulseSiteDetail ?? null,
       handzeichen: entry.handzeichen ?? null,
+      ...(entry.version !== undefined ? { version: entry.version } : {}),
+      ...(entry.lastChangedAt ? { lastChangedAt: entry.lastChangedAt } : {}),
+      ...(entry.lastChangedBy ? { lastChangedBy: entry.lastChangedBy } : {}),
     });
   }
   return [...groups.values()];
@@ -108,4 +116,60 @@ export function recentByCategory(groups: EntryGroup[]): RecentEntries {
 
 export function entriesForCategory(groups: EntryGroup[], category: MeasurementCategory): EntryGroup[] {
   return groups.filter((group) => group.category === category);
+}
+
+/**
+ * Everything one saved value shows: on the Werte page and, word for word, in
+ * the hover box on the Dashboard. One source keeps the two from drifting.
+ */
+export interface EntrySummary {
+  when: string;
+  details: string;
+  handzeichen: string | null;
+  recordedAt: string;
+  version: number;
+  lastChangedAt: string | null;
+  lastChangedBy: ActorType | null;
+}
+
+function detailsOf(
+  category: MeasurementCategory,
+  values: Partial<Record<VitalField, number>>,
+  group: Pick<EntryGroup, 'category' | 'pulseRhythm' | 'pulseSite' | 'pulseSiteDetail'>,
+): string {
+  const valuesText = (categoryDefinition(category).fields as readonly VitalField[])
+    .filter((field) => values[field] !== undefined)
+    .map(
+      (field) =>
+        `${VITAL_RULES[field].label}: ${formatVitalValue(field, values[field]!)} ${VITAL_RULES[field].unit}`,
+    )
+    .join(' · ');
+  const pulse = pulseDetailsLabel(group);
+  return pulse ? `${valuesText} · ${pulse}` : valuesText;
+}
+
+export function groupSummary(group: EntryGroup): EntrySummary {
+  const version = group.version ?? 1;
+  return {
+    when: formatDeDateTime(group.observedDate, group.observedTime),
+    details: detailsOf(group.category, group.values, group),
+    handzeichen: group.handzeichen ?? null,
+    recordedAt: formatIsoDateTimeDe(group.createdAt),
+    version,
+    lastChangedAt: version > 1 && group.lastChangedAt ? formatIsoDateTimeDe(group.lastChangedAt) : null,
+    lastChangedBy: version > 1 ? (group.lastChangedBy ?? null) : null,
+  };
+}
+
+/** The same lines for one saved version in the history dialog. */
+export function revisionSummary(revision: VitalEntryRevision): EntrySummary {
+  return {
+    when: formatDeDateTime(revision.observedDate, revision.observedTime),
+    details: detailsOf(revision.category, revision.values, revision),
+    handzeichen: revision.handzeichen,
+    recordedAt: formatIsoDateTimeDe(revision.createdAt),
+    version: revision.version,
+    lastChangedAt: null,
+    lastChangedBy: null,
+  };
 }

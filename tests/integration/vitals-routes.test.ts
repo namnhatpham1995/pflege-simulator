@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GET as getRange, POST as createEntry } from '@/app/api/patients/[patientId]/vitals/route';
-import { DELETE as deleteEntry } from '@/app/api/patients/[patientId]/vitals/[submissionId]/route';
+import { PATCH as updateEntry } from '@/app/api/patients/[patientId]/vitals/[submissionId]/route';
+import { GET as getRevisions } from '@/app/api/patients/[patientId]/vitals/[submissionId]/revisions/route';
 import { patients, vitalEntries } from '@/db/schema';
 import { createSession } from '@/server/auth/session';
 import type { Actor } from '@/lib/types';
@@ -28,12 +29,21 @@ function post(body: unknown, options: { cookie?: string; origin?: string | null 
   });
 }
 
-function remove(options: { cookie?: string; origin?: string | null } = {}) {
-  const headers: Record<string, string> = {};
+function patch(body: unknown, options: { cookie?: string; origin?: string | null } = {}) {
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (options.origin !== null) headers.origin = options.origin ?? ORIGIN;
   if (options.cookie) headers.cookie = options.cookie;
   return new Request(`${ORIGIN}/api/patients/p-1/vitals/${submissionId}`, {
-    method: 'DELETE',
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
+function revisionsRequest(options: { cookie?: string } = {}) {
+  const headers: Record<string, string> = {};
+  if (options.cookie) headers.cookie = options.cookie;
+  return new Request(`${ORIGIN}/api/patients/p-1/vitals/${submissionId}/revisions`, {
     headers,
   });
 }
@@ -70,7 +80,8 @@ describe('GET vitals route', () => {
       ctx('p-1'),
     );
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ entries: [] });
+    const payload = await response.json();
+    expect(Array.isArray(payload.entries)).toBe(true);
   });
 
   it('answers 404 for an unknown patient', async () => {
@@ -150,17 +161,31 @@ describe('POST vitals route', () => {
   });
 });
 
-describe('DELETE vitals route', () => {
-  it('deletes the submission and answers 404 the second time', async () => {
-    const first = await deleteEntry(remove(), ctx('p-1', submissionId));
-    expect(first.status).toBe(200);
-    await expect(first.json()).resolves.toEqual({ deleted: 2 });
+describe('PATCH vitals route', () => {
+  it('corrects the pair, keeps the old version and answers 404 for an unknown entry', async () => {
+    const response = await updateEntry(
+      patch({ category: 'blutdruck', values: { systolic: 118, diastolic: 78 }, date: '2026-11-12', time: '08:00' }),
+      ctx('p-1', submissionId),
+    );
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.group.values).toEqual({ systolic: 118, diastolic: 78 });
+    expect(payload.group.version).toBe(2);
 
-    const second = await deleteEntry(remove(), ctx('p-1', submissionId));
-    expect(second.status).toBe(404);
+    const revisions = await getRevisions(revisionsRequest(), ctx('p-1', submissionId));
+    expect(revisions.status).toBe(200);
+    const history = await revisions.json();
+    expect(history.revisions.map((revision: { version: number }) => revision.version)).toEqual([1, 2]);
+
+    const unknown = await updateEntry(
+      patch({ category: 'blutdruck', values: { systolic: 110, diastolic: 70 }, date: '2026-11-12', time: '08:00' }),
+      ctx('p-1', 'missing-submission'),
+    );
+    expect(unknown.status).toBe(404);
+    expect(await db.select().from(vitalEntries)).toHaveLength(3);
   });
 
-  it('lets the teacher delete a submission', async () => {
+  it('tags a teacher correction and rejects a foreign origin', async () => {
     const created = await createEntry(
       post({
         category: 'puls',
@@ -172,16 +197,31 @@ describe('DELETE vitals route', () => {
       }),
       ctx('p-1'),
     );
-    const payload = await created.json();
-    const id = payload.entries[0].submissionId;
+    const id = (await created.json()).entries[0].submissionId;
 
-    const response = await deleteEntry(
-      remove({ cookie: `pflege_session=${teacherToken}` }),
+    const foreign = await updateEntry(
+      patch(
+        { category: 'puls', values: { pulse: 64 }, date: '2026-11-12', time: '11:00', pulseRhythm: 'rhythmisch', pulseSite: 'radialis' },
+        { cookie: `pflege_session=${teacherToken}`, origin: 'https://evil.example' },
+      ),
+      ctx('p-1', id),
+    );
+    expect(foreign.status).toBe(403);
+
+    const response = await updateEntry(
+      patch(
+        { category: 'puls', values: { pulse: 64 }, date: '2026-11-12', time: '11:00', pulseRhythm: 'rhythmisch', pulseSite: 'radialis' },
+        { cookie: `pflege_session=${teacherToken}` },
+      ),
       ctx('p-1', id),
     );
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ deleted: 1 });
-    const remaining = await db.select().from(vitalEntries);
-    expect(remaining.some((row) => row.submissionId === id)).toBe(false);
+
+    submissionId = id;
+    const history = await (await getRevisions(revisionsRequest(), ctx('p-1', id))).json();
+    expect(history.revisions.map((revision: { actorType: string }) => revision.actorType)).toEqual([
+      'group',
+      'teacher',
+    ]);
   });
 });

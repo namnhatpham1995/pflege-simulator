@@ -1,22 +1,20 @@
 'use client';
 
+import { ActorTag } from '@/components/actor-tag';
 import { cn } from '@/lib/cn';
-
-export interface EntryTooltipData {
-  /** Date and time of the save, e.g. "12.12.2026 20:57". */
-  when: string;
-  /** The values with label and unit, e.g. "Blutdruck systolisch: 123 mmHg · …". */
-  details: string;
-  handzeichen: string | null;
-}
+import type { EntrySummary } from '@/lib/vitals';
 
 export interface EntryTooltipProps {
-  data: EntryTooltipData;
+  data: EntrySummary;
   id?: string;
   className?: string;
 }
 
-/** The same three lines in the table and at a chart point. */
+/**
+ * The same lines as a row in "Letzte Einträge": when the value belongs to, the
+ * values with unit, the Handzeichen, when it was recorded, how many versions
+ * exist and who saved the newest one.
+ */
 export function EntryTooltip({ data, id, className }: EntryTooltipProps) {
   return (
     <span
@@ -31,6 +29,14 @@ export function EntryTooltip({ data, id, className }: EntryTooltipProps) {
       <span className="block">{data.details}</span>
       {data.handzeichen ? (
         <span className="block text-ink-muted">Handzeichen: {data.handzeichen}</span>
+      ) : null}
+      <span className="block text-ink-muted">
+        Erfasst: {data.recordedAt} · {data.version} {data.version === 1 ? 'Fassung' : 'Fassungen'}
+      </span>
+      {data.lastChangedAt && data.lastChangedBy ? (
+        <span className="block text-ink-muted">
+          Geändert: {data.lastChangedAt} <ActorTag actor={data.lastChangedBy} />
+        </span>
       ) : null}
     </span>
   );

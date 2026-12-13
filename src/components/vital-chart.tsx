@@ -10,14 +10,14 @@ import {
   type ChartAxis,
   type SeriesPoint,
 } from '@/lib/chart-segments';
-import { addDays, formatDe, formatDeDateTime, minutesFromWindowStart } from '@/lib/date';
-import { entryValuesLabel } from '@/lib/vitals';
+import { addDays, formatDe, minutesFromWindowStart } from '@/lib/date';
+import { groupEntries, groupSummary } from '@/lib/vitals';
 import type { VitalEntry } from '@/lib/types';
 
 const WIDTH = 920;
 const HEIGHT = 360;
 const PADDING = { top: 34, right: 116, bottom: 38, left: 56 };
-const TOOLTIP_WIDTH = 264;
+const TOOLTIP_WIDTH = 300;
 
 export interface VitalChartProps {
   entries: VitalEntry[];
@@ -91,11 +91,7 @@ export function VitalChart({ entries, from, totalMinutes, label }: VitalChartPro
     activeSource === 'chart' && hoveredEntry && hoveredMarker
       ? {
           ...pointPosition(hoveredMarker.marker, hoveredMarker.axis),
-          data: {
-            when: formatDeDateTime(hoveredEntry.observedDate, hoveredEntry.observedTime),
-            details: entryValuesLabel(hoveredSiblings),
-            handzeichen: hoveredSiblings.find((entry) => entry.handzeichen)?.handzeichen ?? null,
-          },
+          data: groupSummary(groupEntries(hoveredSiblings)[0]!),
         }
       : null;
 
@@ -270,9 +266,9 @@ export function VitalChart({ entries, from, totalMinutes, label }: VitalChartPro
               data-testid="chart-tooltip"
               className="pointer-events-none overflow-visible"
               x={Math.min(Math.max(pointLabel.x - TOOLTIP_WIDTH / 2, 0), WIDTH - TOOLTIP_WIDTH)}
-              y={Math.max(pointLabel.y - 108, 0)}
+              y={Math.max(pointLabel.y - 136, 0)}
               width={TOOLTIP_WIDTH}
-              height={92}
+              height={120}
             >
               <div className="w-full">
                 <EntryTooltip

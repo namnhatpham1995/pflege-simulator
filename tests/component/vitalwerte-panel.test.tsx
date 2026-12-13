@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { VitalwertePanel } from '@/components/vitalwerte-panel';
-import type { EntryGroup, RecentEntries } from '@/lib/types';
+import type { EntryGroup, RecentEntries, VitalEntryRevision } from '@/lib/types';
 import { emptyRecentEntries } from '@/lib/vitals';
 
 const refresh = vi.fn();
@@ -290,41 +290,111 @@ describe('VitalwertePanel', () => {
     expect(refresh).toHaveBeenCalled();
   });
 
-  it('lists recent entries newest first and deletes only after confirmation', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ deleted: 1 }) });
-    vi.stubGlobal('fetch', fetchMock);
-
-    const user = userEvent.setup();
-    render(
-      <VitalwertePanel patientId="p-1" recent={recentWith('puls', [pulseGroup])} />,
-    );
-    await user.click(screen.getByRole('tab', { name: 'Puls' }));
-
-    await user.click(screen.getByRole('button', { name: /Eintrag vom 12\.11\.2026 09:15 löschen/ }));
-    const dialog = screen.getByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
-    expect(screen.getByText(/Puls: 82 Schläge\/min/)).toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', { name: /Eintrag vom 12\.11\.2026 09:15 löschen/ }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Löschen' }));
-
-    await waitFor(() => {
-      expect(screen.queryByText(/Puls: 82 Schläge\/min/)).not.toBeInTheDocument();
-    });
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/patients/p-1/vitals/pulse-1',
-      expect.objectContaining({ method: 'DELETE' }),
-    );
-  });
-
-  it('offers no edit control for a saved entry', async () => {
+  it('keeps every saved entry and offers edit and history instead of delete', async () => {
     const user = userEvent.setup();
     render(
       <VitalwertePanel patientId="p-1" recent={recentWith('blutdruck', [bloodPressureGroup])} />,
     );
     await user.click(screen.getByRole('tab', { name: 'Blutdruck' }));
-    expect(screen.queryByRole('button', { name: /Bearbeiten/ })).not.toBeInTheDocument();
+
+    expect(screen.getByRole('button', { name: /Eintrag vom 12\.11\.2026 08:00 bearbeiten/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Verlauf für den Eintrag vom 12\.11\.2026 08:00/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /löschen/i })).not.toBeInTheDocument();
+  });
+
+  it('corrects a saved entry through PATCH and keeps it in the list', async () => {
+    const corrected: EntryGroup = {
+      ...pulseGroup,
+      values: { pulse: 90 },
+      version: 2,
+      lastChangedBy: 'teacher',
+      lastChangedAt: '2026-11-12T10:00:00.000Z',
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue({ ok: true, json: async () => ({ group: corrected, revisions: [] }) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const user = userEvent.setup();
+    render(<VitalwertePanel patientId="p-1" recent={recentWith('puls', [pulseGroup])} />);
+    await user.click(screen.getByRole('tab', { name: 'Puls' }));
+
+    await user.click(
+      screen.getByRole('button', { name: /Eintrag vom 12\.11\.2026 09:15 bearbeiten/ }),
+    );
+    const dialog = screen.getByRole('dialog');
+    const input = within(dialog).getByLabelText(/^Puls \(/) as HTMLInputElement;
+    await user.clear(input);
+    await user.type(input, '90');
+    await user.click(within(dialog).getByRole('button', { name: 'Änderung speichern' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+    expect(url).toBe('/api/patients/p-1/vitals/pulse-1');
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      category: 'puls',
+      values: { pulse: '90' },
+    });
+    expect(await screen.findByText(/Puls: 90 Schläge\/min/)).toBeInTheDocument();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('shows the version history with a clear teacher or student tag', async () => {
+    const revisions: VitalEntryRevision[] = [
+      {
+        id: 'r1',
+        patientId: 'p-1',
+        submissionId: 'pulse-1',
+        version: 1,
+        category: 'puls',
+        observedDate: '2026-11-12',
+        observedTime: '09:15',
+        values: { pulse: 82 },
+        pulseRhythm: null,
+        pulseSite: null,
+        pulseSiteDetail: null,
+        handzeichen: null,
+        actorType: 'group',
+        actorId: 'patient:p-1',
+        createdAt: '2026-11-12T09:15:00.000Z',
+      },
+      {
+        id: 'r2',
+        patientId: 'p-1',
+        submissionId: 'pulse-1',
+        version: 2,
+        category: 'puls',
+        observedDate: '2026-11-12',
+        observedTime: '09:15',
+        values: { pulse: 90 },
+        pulseRhythm: null,
+        pulseSite: null,
+        pulseSiteDetail: null,
+        handzeichen: null,
+        actorType: 'teacher',
+        actorId: 'teacher',
+        createdAt: '2026-11-12T10:00:00.000Z',
+      },
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ revisions }) }),
+    );
+
+    const user = userEvent.setup();
+    render(<VitalwertePanel patientId="p-1" recent={recentWith('puls', [pulseGroup])} />);
+    await user.click(screen.getByRole('tab', { name: 'Puls' }));
+    await user.click(
+      screen.getByRole('button', { name: /Verlauf für den Eintrag vom 12\.11\.2026 09:15/ }),
+    );
+
+    expect(await screen.findByTestId('entry-history')).toBeInTheDocument();
+    expect(screen.getByText('Fassung 1')).toBeInTheDocument();
+    expect(screen.getByText('Fassung 2')).toBeInTheDocument();
+    expect(screen.getByText('Schüler:in')).toBeInTheDocument();
+    expect(screen.getByText('Lehrkraft')).toBeInTheDocument();
+    expect(screen.getByText('aktuell')).toBeInTheDocument();
   });
 
   it('does not fire a request when the dialog is dismissed by its close button', async () => {
@@ -335,7 +405,9 @@ describe('VitalwertePanel', () => {
       <VitalwertePanel patientId="p-1" recent={recentWith('puls', [pulseGroup])} />,
     );
     await user.click(screen.getByRole('tab', { name: 'Puls' }));
-    fireEvent.click(screen.getByRole('button', { name: /Eintrag vom 12\.11\.2026 09:15 löschen/ }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Eintrag vom 12\.11\.2026 09:15 bearbeiten/ }),
+    );
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Schließen' }));
     expect(fetchMock).not.toHaveBeenCalled();
   });

@@ -20,7 +20,7 @@ beforeEach(() => {
 describe('LoginForm', () => {
   it('offers one password field and no access-code mode', () => {
     render(<LoginForm />);
-    expect(screen.getByLabelText(/Passwort der Lehrkraft/)).toHaveAttribute('type', 'password');
+    expect(screen.getByLabelText(/^Passwort/)).toHaveAttribute('type', 'password');
     expect(screen.queryByLabelText(/Zugangscode/)).not.toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Anmelden' })).toBeDisabled();
@@ -35,7 +35,7 @@ describe('LoginForm', () => {
 
     const user = userEvent.setup();
     render(<LoginForm />);
-    await user.type(screen.getByLabelText(/Passwort der Lehrkraft/), 'falsch');
+    await user.type(screen.getByLabelText(/^Passwort/), 'falsch');
     await user.click(screen.getByRole('button', { name: 'Anmelden' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Das Passwort ist falsch.');
@@ -51,7 +51,7 @@ describe('LoginForm', () => {
 
     const user = userEvent.setup();
     render(<LoginForm />);
-    await user.type(screen.getByLabelText(/Passwort der Lehrkraft/), 'geheim');
+    await user.type(screen.getByLabelText(/^Passwort/), 'geheim');
     await user.click(screen.getByRole('button', { name: 'Anmelden' }));
 
     await waitFor(() => {
@@ -67,7 +67,7 @@ describe('LoginForm', () => {
 
     const user = userEvent.setup();
     render(<LoginForm />);
-    await user.type(screen.getByLabelText(/Passwort der Lehrkraft/), 'geheim');
+    await user.type(screen.getByLabelText(/^Passwort/), 'geheim');
     await user.click(screen.getByRole('button', { name: 'Anmelden' }));
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/teacher'));

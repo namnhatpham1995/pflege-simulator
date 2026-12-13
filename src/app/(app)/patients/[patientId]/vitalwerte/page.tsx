@@ -30,7 +30,8 @@ export default async function VitalwertePage({
         <h2 className="text-lg font-semibold text-ink">Werte</h2>
         <p className="text-sm text-ink-muted">
           Erst eine Kategorie wählen, dann Wert, Tag und Uhrzeit eintragen und ausdrücklich
-          speichern. Gespeicherte Einträge lassen sich löschen, nicht bearbeiten.
+          speichern. Gespeicherte Einträge lassen sich korrigieren, nicht löschen; jede Fassung
+          bleibt mit der Angabe im Verlauf, ob Lehrkraft oder Schüler:in sie geändert hat.
         </p>
       </div>
 

@@ -20,14 +20,15 @@ export function anonymousActor(patientId: string): Actor {
 }
 
 /**
- * A teacher session is honoured; everything else, including no session, is an
- * anonymous student of the named patient. Group sessions no longer exist.
+ * A teacher session is honoured everywhere. A student session counts only for
+ * its own patient, so a password never opens another patient's workspace.
  */
 export async function resolveVisitor(patientId: string, request?: Request): Promise<Actor> {
   const token = await readSessionToken(request);
   if (token) {
     const actor = await resolveActorFromToken(token);
     if (actor?.type === 'teacher') return actor;
+    if (actor?.type === 'group' && actor.patientId === patientId) return actor;
   }
   return anonymousActor(patientId);
 }

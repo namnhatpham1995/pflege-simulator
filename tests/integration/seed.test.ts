@@ -38,9 +38,24 @@ describe('idempotent seed', () => {
     expect(after).toEqual(before);
   });
 
-  it('starts every patient without a date of birth', async () => {
+  it('gives every patient a date of birth so the age can be shown', async () => {
     const rows = await testDb.db.select().from(patients);
-    expect(rows.every((row) => row.dateOfBirth === null)).toBe(true);
+    expect(rows).toHaveLength(10);
+    expect(rows.every((row) => row.dateOfBirth !== null)).toBe(true);
+  });
+
+  it('fills only a missing date of birth on a later run', async () => {
+    const [first] = await testDb.db.select().from(patients).orderBy(patients.id).limit(1);
+    if (!first) throw new Error('Kein Patient vorhanden.');
+    await testDb.db
+      .update(patients)
+      .set({ dateOfBirth: null })
+      .where(eq(patients.id, first.id));
+
+    await seedDatabase(testDb.db);
+
+    const rows = await testDb.db.select().from(patients).where(eq(patients.id, first.id));
+    expect(rows[0]?.dateOfBirth).not.toBeNull();
   });
 
   it('does not overwrite a name the teacher changed', async () => {

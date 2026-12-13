@@ -5,6 +5,7 @@ import {
   careReports,
   vitalDailyRecords,
   vitalEntries,
+  vitalEntryRevisions,
 } from '@/db/schema';
 import { HttpError } from '@/lib/api-error';
 import type { Actor } from '@/lib/types';
@@ -36,6 +37,9 @@ export async function resetClassData(actor: Actor, confirm: string): Promise<Res
   return serialiseWrites(() =>
     db.transaction(async (tx) => {
       const revisions = await tx.delete(careReportRevisions).returning({ id: careReportRevisions.id });
+      const entryRevisions = await tx
+        .delete(vitalEntryRevisions)
+        .returning({ id: vitalEntryRevisions.id });
       const reports = await tx.delete(careReports).returning({ id: careReports.id });
       const entries = await tx.delete(vitalEntries).returning({ id: vitalEntries.id });
       const vitals = await tx.delete(vitalDailyRecords).returning({ id: vitalDailyRecords.id });
@@ -45,7 +49,7 @@ export async function resetClassData(actor: Actor, confirm: string): Promise<Res
         entries: entries.length,
         vitals: vitals.length,
         reports: reports.length,
-        revisions: revisions.length,
+        revisions: revisions.length + entryRevisions.length,
         audit: audits.length,
       };
     }),

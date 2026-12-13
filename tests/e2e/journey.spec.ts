@@ -30,7 +30,7 @@ test('the section tabs lead to Werte and Pflegebericht and back', async ({ page 
   await expect(page.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
 });
 
-test('saves every category, shows them on the Dashboard and deletes one', async ({ page }) => {
+test('saves every category, shows them on the Dashboard and corrects one', async ({ page }) => {
   const patientId = await openPatient(page, 2);
   await page.goto(vitalwerteUrl(patientId));
 
@@ -62,12 +62,21 @@ test('saves every category, shows them on the Dashboard and deletes one', async 
 
   await page.goto(vitalwerteUrl(patientId));
   await page.getByRole('tab', { name: 'Puls', exact: true }).click();
-  await page.getByRole('button', { name: /Eintrag vom .* 09:15 löschen/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
-  await expect(page.getByText(/Puls: 82 Schläge\/min/)).toHaveCount(0);
+  await page.getByRole('button', { name: /Eintrag vom .* 09:15 bearbeiten/ }).click();
+  const editDialog = page.getByRole('dialog');
+  await editDialog.locator('#edit-pulse').fill('86');
+  await editDialog.getByRole('button', { name: 'Änderung speichern' }).click();
+  await expect(page.getByText(/Puls: 86 Schläge\/min/)).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole('button', { name: /Verlauf für den Eintrag vom .* 09:15/ }).click();
+  const history = page.getByTestId('entry-history');
+  await expect(history).toContainText('Fassung 1');
+  await expect(history).toContainText('Fassung 2');
+  await expect(history).toContainText('Schüler:in');
+  await page.getByRole('dialog').getByRole('button', { name: 'Schließen' }).last().click();
 
   await page.goto(dashboardUrl(patientId));
-  await expect(page.getByTestId('entry-row-pulse')).toContainText('Keine Einträge');
+  await expect(page.getByTestId('entry-row-pulse').getByRole('button')).toHaveText('86');
 });
 
 test('two saves at the same minute both survive', async ({ page }) => {

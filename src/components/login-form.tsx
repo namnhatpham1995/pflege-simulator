@@ -5,6 +5,12 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 
+type LoginResponse = {
+  actor?: { type?: string };
+  redirectTo?: string;
+  error?: { message?: string };
+};
+
 export function LoginForm() {
   const router = useRouter();
   const [password, setPassword] = useState('');
@@ -24,16 +30,14 @@ export function LoginForm() {
         body: JSON.stringify({ password }),
       });
 
-      const payload = (await response.json().catch(() => null)) as
-        | { error?: { message?: string } }
-        | null;
+      const payload = (await response.json().catch(() => null)) as LoginResponse | null;
 
       if (!response.ok) {
         setError(payload?.error?.message ?? 'Die Anmeldung ist fehlgeschlagen.');
         return;
       }
 
-      router.replace('/teacher');
+      router.replace(payload?.redirectTo ?? '/teacher');
       router.refresh();
     } catch {
       setError('Die Anmeldung ist fehlgeschlagen. Bitte erneut versuchen.');
@@ -44,7 +48,12 @@ export function LoginForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-      <Field label="Passwort der Lehrkraft" htmlFor="teacher-password" required>
+      <Field
+        label="Passwort"
+        htmlFor="teacher-password"
+        hint="Lehrkraft-Passwort oder das Schüler-Passwort des Patienten."
+        required
+      >
         <input
           id="teacher-password"
           name="password"

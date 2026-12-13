@@ -231,6 +231,43 @@ export const careReportRevisions = sqliteTable(
   ],
 );
 
+/**
+ * One immutable snapshot per saved version of a measurement submission. The
+ * first save writes version 1; every correction appends the next version with
+ * the actor, so a fix never hides what was documented before.
+ */
+export const vitalEntryRevisions = sqliteTable(
+  'vital_entry_revisions',
+  {
+    id: text('id').primaryKey(),
+    patientId: text('patient_id')
+      .notNull()
+      .references(() => patients.id),
+    submissionId: text('submission_id').notNull(),
+    version: integer('version').notNull(),
+    category: text('category').notNull(),
+    observedDate: text('observed_date').notNull(),
+    observedTime: text('observed_time').notNull(),
+    valuesJson: text('values_json').notNull(),
+    pulseRhythm: text('pulse_rhythm', { enum: PULSE_RHYTHM_VALUES }),
+    pulseSite: text('pulse_site', { enum: PULSE_SITE_VALUES }),
+    pulseSiteDetail: text('pulse_site_detail'),
+    handzeichen: text('handzeichen'),
+    actorType: text('actor_type', { enum: ['group', 'teacher'] }).notNull(),
+    actorId: text('actor_id').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    unique('vital_entry_revisions_submission_version_unique').on(t.submissionId, t.version),
+    check('vital_entry_revisions_version_check', sql`${t.version} >= 1`),
+    check(
+      'vital_entry_revisions_actor_type_check',
+      sql`${t.actorType} in ('group', 'teacher')`,
+    ),
+    index('vital_entry_revisions_patient').on(t.patientId, t.submissionId, t.version),
+  ],
+);
+
 export const auditLog = sqliteTable(
   'audit_log',
   {
@@ -255,4 +292,5 @@ export type VitalEntryRow = typeof vitalEntries.$inferSelect;
 export type MeasurementRequirementRow = typeof measurementRequirements.$inferSelect;
 export type CareReportRow = typeof careReports.$inferSelect;
 export type CareReportRevisionRow = typeof careReportRevisions.$inferSelect;
+export type VitalEntryRevisionRow = typeof vitalEntryRevisions.$inferSelect;
 export type AuditLogRow = typeof auditLog.$inferSelect;

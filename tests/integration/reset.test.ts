@@ -5,6 +5,7 @@ import {
   careReports,
   patients,
   vitalEntries,
+  vitalEntryRevisions,
 } from '@/db/schema';
 import { HttpError } from '@/lib/api-error';
 import type { Actor } from '@/lib/types';
@@ -74,12 +75,13 @@ describe('resetClassData', () => {
     const deleted = await resetClassData(teacher, 'RESET');
     expect(deleted.entries).toBe(3);
     expect(deleted.reports).toBe(1);
-    expect(deleted.revisions).toBe(1);
+    expect(deleted.revisions).toBe(3);
     expect(deleted.audit).toBeGreaterThanOrEqual(4);
 
     expect(await db.select().from(vitalEntries)).toHaveLength(0);
     expect(await db.select().from(careReports)).toHaveLength(0);
     expect(await db.select().from(careReportRevisions)).toHaveLength(0);
+    expect(await db.select().from(vitalEntryRevisions)).toHaveLength(0);
     expect(await db.select().from(auditLog)).toHaveLength(0);
   });
 

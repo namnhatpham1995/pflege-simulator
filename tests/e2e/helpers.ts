@@ -33,8 +33,8 @@ export async function saveEntry(
     await page.locator(`#entry-${field}`).fill(value);
   }
   if (category === 'Puls') {
-    await page.getByRole('radio', { name: 'Rhythmisch' }).check();
-    await page.getByRole('radio', { name: 'A. radialis (Handgelenk)' }).check();
+    await page.getByRole('radio', { name: 'Rhythmisch', exact: true }).check();
+    await page.getByRole('radio', { name: 'A. radialis (Handgelenk)', exact: true }).check();
   }
   if (time) await page.locator('#entry-time').fill(time);
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();

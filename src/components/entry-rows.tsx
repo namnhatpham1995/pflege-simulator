@@ -3,7 +3,6 @@
 import { useEntryHover } from '@/components/entry-hover';
 import { EntryTooltip } from '@/components/entry-tooltip';
 import { cn } from '@/lib/cn';
-import { formatDeDateTime } from '@/lib/date';
 import {
   MEASUREMENT_CATEGORIES,
   VITAL_FIELD_LABELS,
@@ -11,17 +10,15 @@ import {
   type CategoryDefinition,
   type VitalEntry,
 } from '@/lib/types';
-import { entryValuesLabel, formatVitalValue } from '@/lib/vitals';
+import { formatVitalValue, groupEntries, groupSummary, type EntrySummary } from '@/lib/vitals';
 
 /** One value box: a single entry, or the systolic/diastolic pair of one save. */
 interface EntryBox {
   key: string;
   entryIds: string[];
   text: string;
-  when: string;
-  /** The values with label and unit, worded like the "Letzte Einträge" list. */
-  details: string;
-  handzeichen: string | null;
+  /** Every line the hover box shows, identical to the Werte page row. */
+  summary: EntrySummary;
 }
 
 function rowLabel(category: CategoryDefinition): string {
@@ -41,7 +38,6 @@ function boxesFor(category: CategoryDefinition, entries: VitalEntry[]): EntryBox
   }
 
   return [...bySubmission.entries()].map(([key, group]) => {
-    const first = group[0]!;
     const text = category.fields
       .map((field) => {
         const found = group.find((entry) => entry.kind === field);
@@ -52,9 +48,7 @@ function boxesFor(category: CategoryDefinition, entries: VitalEntry[]): EntryBox
       key,
       entryIds: group.map((entry) => entry.id),
       text,
-      when: formatDeDateTime(first.observedDate, first.observedTime),
-      details: entryValuesLabel(group),
-      handzeichen: group.find((entry) => entry.handzeichen)?.handzeichen ?? null,
+      summary: groupSummary(groupEntries(group)[0]!),
     };
   });
 }
@@ -100,7 +94,7 @@ export function EntryRows({ entries }: { entries: VitalEntry[] }) {
                       data-entry-id={box.entryIds[0]}
                       data-kind={firstField}
                       data-highlighted={active ? 'true' : undefined}
-                      aria-label={`${label} ${box.text} ${unit}, ${box.when}`}
+                      aria-label={`${label} ${box.text} ${unit}, ${box.summary.when}`}
                       aria-describedby={showTooltip ? tooltipId : undefined}
                       onPointerEnter={(event) => {
                         if (event.pointerType !== 'touch') setHovered(box.entryIds, 'table');
@@ -126,7 +120,7 @@ export function EntryRows({ entries }: { entries: VitalEntry[] }) {
                     {showTooltip ? (
                       <EntryTooltip
                         id={tooltipId}
-                        data={box}
+                        data={box.summary}
                         className="pointer-events-none absolute bottom-full left-0 z-10 mb-1 w-max max-w-xs"
                       />
                     ) : null}

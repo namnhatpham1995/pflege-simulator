@@ -29,6 +29,13 @@
       "when": 1797104278521,
       "tag": "0003_add_handzeichen",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797142858826,
+      "tag": "0004_add_vital_entry_revisions",
+      "breakpoints": true
     }
   ]
 }

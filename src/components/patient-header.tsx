@@ -1,5 +1,6 @@
 import { PatientDetailsDialog } from '@/components/patient-details-dialog';
 import { formatDe } from '@/lib/date';
+import { patientLabel } from '@/lib/patients';
 import type { PatientSummary } from '@/lib/types';
 
 export interface PatientHeaderProps {
@@ -14,7 +15,7 @@ export function PatientHeader({ patient, canEdit }: PatientHeaderProps) {
         <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
           Fiktiver Patient
         </p>
-        <h1 className="text-xl font-semibold text-ink">{patient.displayName}</h1>
+        <h1 className="text-xl font-semibold text-ink">{patientLabel(patient)}</h1>
         <p className="text-xs text-ink-muted">
           {patient.dateOfBirth
             ? `Geburtsdatum: ${formatDe(patient.dateOfBirth)}`

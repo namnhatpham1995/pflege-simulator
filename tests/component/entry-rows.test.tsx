@@ -124,6 +124,8 @@ describe('EntryRows', () => {
     expect(tooltip).toHaveTextContent('Blutdruck systolisch: 123 mmHg');
     expect(tooltip).toHaveTextContent('Blutdruck diastolisch: 111 mmHg');
     expect(tooltip).toHaveTextContent('Handzeichen: np');
+    expect(tooltip).toHaveTextContent('Erfasst:');
+    expect(tooltip).toHaveTextContent('1 Fassung');
   });
 
   it('highlights the table box and shows its tooltip when a chart marker is hovered', () => {

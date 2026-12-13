@@ -1,15 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { auditLog, patients, vitalEntries } from '@/db/schema';
+import { auditLog, patients, vitalEntries, vitalEntryRevisions } from '@/db/schema';
 import { HttpError } from '@/lib/api-error';
 import type { Actor } from '@/lib/types';
 import { anonymousActor } from '@/server/services/access';
 import {
   createEntries,
-  deleteEntries,
   getEntriesRange,
+  listEntryRevisions,
   listRecentEntries,
+  updateEntries,
 } from '@/server/services/vitals';
 import { appDatabase } from '../helpers/database';
 import type { Database } from '@/db/client';
@@ -61,6 +62,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await db.delete(auditLog);
+  await db.delete(vitalEntryRevisions);
   await db.delete(vitalEntries);
 });
 
@@ -245,8 +247,8 @@ describe('createEntries', () => {
   });
 });
 
-describe('deleteEntries', () => {
-  it('deletes a blood pressure pair as one unit and audits the deletion', async () => {
+describe('updateEntries', () => {
+  it('keeps the first version and stores the correction as the next one', async () => {
     const created = await createEntries(
       student,
       'p-1',
@@ -254,28 +256,84 @@ describe('deleteEntries', () => {
     );
     const submissionId = created.entries[0]!.submissionId;
 
-    const result = await deleteEntries(student, 'p-1', submissionId);
-    expect(result.deleted).toBe(2);
-    expect(await db.select().from(vitalEntries)).toHaveLength(0);
+    const result = await updateEntries(
+      student,
+      'p-1',
+      submissionId,
+      input('blutdruck', { systolic: 128, diastolic: 82 }, '2026-11-14', '10:30'),
+    );
+    expect(result.group.values).toEqual({ systolic: 128, diastolic: 82 });
+    expect(result.group.version).toBe(2);
+    expect(result.group.lastChangedBy).toBe('group');
 
-    const rows = await db.select().from(auditLog);
-    const deletion = rows.find((row) => row.action === 'delete');
-    expect(deletion?.changes).toContain('"field":"systolic"');
-    expect(deletion?.changes).toContain('"from":130');
+    const rows = await db.select().from(vitalEntries);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.value).sort((a, b) => a - b)).toEqual([82, 128]);
+
+    const revisions = await listEntryRevisions('p-1', submissionId);
+    expect(revisions.map((revision) => revision.version)).toEqual([1, 2]);
+    expect(revisions[0]?.values).toEqual({ systolic: 130, diastolic: 85 });
+    expect(revisions[1]?.values).toEqual({ systolic: 128, diastolic: 82 });
+    expect(revisions[1]?.actorType).toBe('group');
+
+    const audits = await db.select().from(auditLog);
+    const update = audits.find((row) => row.action === 'update');
+    expect(update?.changes).toContain('"from":130');
+    expect(update?.changes).toContain('"to":128');
   });
 
-  it('returns 404 on a second delete and changes nothing', async () => {
+  it('tags a teacher correction in the saved history', async () => {
+    const created = await createEntries(student, 'p-1', input('puls', { pulse: 82 }));
+    const submissionId = created.entries[0]!.submissionId;
+
+    const result = await updateEntries(teacher, 'p-1', submissionId, input('puls', { pulse: 90 }));
+    expect(result.group.version).toBe(2);
+    expect(result.group.lastChangedBy).toBe('teacher');
+
+    const revisions = await listEntryRevisions('p-1', submissionId);
+    expect(revisions.map((revision) => revision.actorType)).toEqual(['group', 'teacher']);
+    expect(revisions[1]?.values).toEqual({ pulse: 90 });
+  });
+
+  it('writes no version for an unchanged save and refuses an unknown entry', async () => {
     const created = await createEntries(student, 'p-1', input('puls', { pulse: 68 }));
     const submissionId = created.entries[0]!.submissionId;
-    await deleteEntries(student, 'p-1', submissionId);
-    await expectStatus(deleteEntries(student, 'p-1', submissionId), 404);
+
+    const same = await updateEntries(student, 'p-1', submissionId, input('puls', { pulse: 68 }));
+    expect(same.group.version).toBe(1);
+    expect(await listEntryRevisions('p-1', submissionId)).toHaveLength(1);
+
+    await expectStatus(updateEntries(student, 'p-1', 'missing', input('puls', { pulse: 70 })), 404);
+    await expectStatus(
+      updateEntries(student, 'p-1', submissionId, input('temperatur', { temperature: 37 })),
+      400,
+    );
   });
 
-  it('lets the teacher delete a submission', async () => {
-    const created = await createEntries(student, 'p-1', input('puls', { pulse: 68 }));
-    const result = await deleteEntries(teacher, 'p-1', created.entries[0]!.submissionId);
-    expect(result.deleted).toBe(1);
-    expect(await db.select().from(vitalEntries)).toHaveLength(0);
+  it('keeps the old state of a value saved before the history existed', async () => {
+    await db.insert(vitalEntries).values({
+      id: 'old-1',
+      patientId: 'p-1',
+      kind: 'pain',
+      value: 4,
+      observedDate: '2026-11-01',
+      observedTime: '08:00',
+      submissionId: 'old-sub',
+      createdAt: '2026-11-01T08:00:00.000Z',
+    });
+
+    const result = await updateEntries(
+      teacher,
+      'p-1',
+      'old-sub',
+      input('schmerzen', { pain: 2 }, '2026-11-01', '08:00'),
+    );
+    expect(result.group.values).toEqual({ pain: 2 });
+
+    const revisions = await listEntryRevisions('p-1', 'old-sub');
+    expect(revisions.map((revision) => revision.version)).toEqual([1, 2]);
+    expect(revisions[0]?.values).toEqual({ pain: 4 });
+    expect(revisions[1]?.actorType).toBe('teacher');
   });
 });
 
